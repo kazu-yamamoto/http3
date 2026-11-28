@@ -6,8 +6,6 @@
 
 module Main where
 
-import Control.Concurrent (forkIO)
-import Control.Concurrent.STM
 import qualified Control.Exception as E
 import Control.Monad
 import Data.ByteString (ByteString)
@@ -130,8 +128,6 @@ main = do
         Nothing -> showUsageAndExit "cannot parse <addr> or <port>\n"
         Just (addrs, port) -> return $ (,port) <$> addrs
     smgr <- SM.newSessionManager SM.defaultConfig
-    draining <- newTVarIO False
-    active <- newTVarIO (0 :: Int)
     let loadCred =
             credentialLoadX509 optCertFile optKeyFile
                 `E.catch` \e -> return $ Left $ show (e :: E.IOException)
@@ -160,46 +156,26 @@ main = do
                     (scParameters sc0){initialMaxStreamsUni = 10}
                 , -- H3_NO_ERROR, for what is still open once the drain is over.
                   scCloseReason = (ApplicationProtocolError 0x100, "server is closing")
-                , scInstallShutdownHandler = onSignals . drainThen draining active
+                , -- Draining: HTTP/3 connections are told GOAWAY, HQ ones
+                  -- take no more requests, and both answer what they have
+                  -- taken, for 5 sec at most.
+                  scShutdownGrace = 5000000
+                , scInstallShutdownHandler = onSignals
                 }
-    run sc $ \conn -> counted active $ do
+    run sc $ \conn -> do
         info <- getConnectionInfo conn
-        let draining' = readTVar draining >>= check
-            server = case alpn info of
+        let server = case alpn info of
                 Just proto | "hq" `BS.isPrefixOf` proto -> serverHQ
                 _ -> serverH3
-        server draining' conn
+        server (waitServerStoppingSTM conn) conn
 
--- | Running a connection, counted while it runs.
-counted :: TVar Int -> IO a -> IO a
-counted active =
-    E.bracket_
-        (atomically $ modifyTVar' active (+ 1))
-        (atomically $ modifyTVar' active (subtract 1))
-
--- | Draining, then stopping: HTTP/3 connections are told GOAWAY, HQ ones
---   take no more requests, and both answer what they have taken, for
---   'drainTime' at most.  The server is
---   then stopped, which closes what is left.
-drainThen :: TVar Bool -> TVar Int -> IO () -> IO ()
-drainThen draining active stopIt = do
-    atomically $ writeTVar draining True
-    expired <- registerDelay drainTime
-    atomically $
-        (readTVar active >>= check . (== 0)) `orElse` (readTVar expired >>= check)
-    stopIt
-
--- | How long a stopping server waits for its connections (microseconds).
-drainTime :: Int
-drainTime = 5000000
-
--- | Draining on SIGINT or SIGTERM, on a thread of its own, since a signal
---   handler should return.  On Windows, Ctrl-C interrupts 'run' instead.
+-- | Stopping on SIGINT or SIGTERM.  Stopping only sets a variable, so the
+--   handler returns at once.  On Windows, Ctrl-C interrupts 'run' instead.
 onSignals :: IO () -> IO ()
 #ifndef mingw32_HOST_OS
 onSignals act =
     forM_ [sigINT, sigTERM] $ \sig ->
-        installHandler sig (CatchOnce $ void $ forkIO act) Nothing
+        installHandler sig (CatchOnce act) Nothing
 #else
 onSignals _ = return ()
 #endif
