@@ -4,6 +4,7 @@
 module Network.HQ.Server (
     -- * Runner
     run,
+    runGracefully,
 
     -- * Common configuration
     Config,
@@ -37,6 +38,7 @@ module Network.HQ.Server (
     StreamTerminated (..),
 ) where
 
+import Control.Concurrent.STM (STM, atomically, check, orElse, retry)
 import qualified Control.Exception as E
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Builder.Extra as B
@@ -64,7 +66,18 @@ import Network.HTTP3.Send (closeSentinel)
 
 -- | Running an HQ server.
 run :: Connection -> Config -> Server -> IO ()
-run conn conf server = do
+run = runServer retry
+
+-- | Like 'run', but once the 'STM' action @shutdown@ fires, no request is
+--   taken any more, and this returns when the requests taken are answered
+--   or the connection is gone.  HTTP\/0.9 has no GOAWAY to tell the peer.
+--
+--   @since 0.2.0
+runGracefully :: Connection -> Config -> Server -> STM () -> IO ()
+runGracefully conn conf server shutdown = runServer shutdown conn conf server
+
+runServer :: STM () -> Connection -> Config -> Server -> IO ()
+runServer shutdown conn conf server = do
     info <- QUIC.getConnectionInfo conn
     let mysa = QUIC.localSockAddr info
         peersa = QUIC.remoteSockAddr info
@@ -75,12 +88,24 @@ run conn conf server = do
         void $ TM.waitUntilAllGoneFor mgr 5000000
   where
     -- A normal end of the connection is not a failure of the server.
+    -- The shutdown is looked at first: 'QUIC.acceptStreamWith' takes a
+    -- stream already there over it.
     accept mgr mysa peersa = do
-        r <- E.try $ QUIC.acceptStream conn
+        stopped <- atomically $ (True <$ shutdown) `orElse` return False
+        if stopped then drain mgr else accept' mgr mysa peersa
+    accept' mgr mysa peersa = do
+        r <- E.try $ QUIC.acceptStreamWith conn shutdown
         case r of
             Left (QUIC.ConnectionIsClosed _) -> return ()
             Left e -> E.throwIO e
-            Right strm -> serve mgr mysa peersa strm >> accept mgr mysa peersa
+            Right (Left ()) -> drain mgr
+            Right (Right strm) -> serve mgr mysa peersa strm >> accept mgr mysa peersa
+    -- Once shut down: the handlers end, or the connection does.
+    drain mgr = do
+        r <- E.try $ atomically $ (TM.isAllGone mgr >>= check) `orElse` QUIC.waitFinishedSTM conn
+        case r of
+            Left e | isAsync e -> E.throwIO e
+            _ -> return ()
     serve mgr mysa peersa strm = do
         done <- newIORef False
         TM.forkManagedFinally

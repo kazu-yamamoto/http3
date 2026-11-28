@@ -3,6 +3,7 @@
 module HQ.ServerSpec where
 
 import Control.Concurrent
+import Control.Concurrent.STM
 import qualified Control.Exception as E
 import qualified Data.ByteString as BS
 import Data.ByteString.Builder (Builder, byteString)
@@ -21,7 +22,42 @@ import HTTP3.Config
 import HTTP3.Server (teardown)
 
 spec :: Spec
-spec = beforeAll setupHQ $
+spec = do
+    hqServerSpec
+    describe "HQ runGracefully" $
+        it "answers a request taken before the shutdown, then returns" $ do
+            stop <- newTVarIO False
+            returned <- newEmptyMVar
+            E.bracket (setupGracefully stop returned) teardown $ \_ -> do
+                r <- QUICC.run testClientConfig $ \conn -> do
+                    strm <- QUIC.stream conn
+                    QUIC.sendStream strm "GET /slow\r\n"
+                    QUIC.shutdownStream strm
+                    threadDelay 200000
+                    atomically $ writeTVar stop True
+                    let loop acc = do
+                            x <- QUIC.recvStream strm 1024
+                            if BS.null x then return acc else loop (acc <> x)
+                    body <- timeout 3000000 $ loop ""
+                    -- Returned with the connection still open.
+                    done <- timeout 1000000 $ takeMVar returned
+                    return (body, done)
+                r `shouldBe` (Just "/slow", Just ())
+
+-- | A server shutting down once the variable is set; the 'MVar' is filled
+-- when 'HQ.runGracefully' returns.
+setupGracefully :: TVar Bool -> MVar () -> IO ThreadId
+setupGracefully stop returned = do
+    sc <- makeTestServerConfig
+    tid <- forkIO $ QUICS.run sc $ \conn ->
+        E.bracket HQ.allocSimpleConfig HQ.freeSimpleConfig $ \conf -> do
+            HQ.runGracefully conn conf hqServer (readTVar stop >>= check)
+            putMVar returned ()
+    threadDelay 500000 -- give enough time to the server
+    return tid
+
+hqServerSpec :: Spec
+hqServerSpec = beforeAll setupHQ $
     afterAll teardown $
         describe "HQ server" $ do
             it "answers a request" $ \_ ->
@@ -77,12 +113,16 @@ largeSize :: Int
 largeSize = 20000
 
 -- | "/" and "/iface" answer hello, "/fail" fails after part of its response,
--- "/cancel" cancels it, "/large" answers 'largeSize' octets, "/stall" never answers, and anything else
+-- "/cancel" cancels it, "/large" answers 'largeSize' octets, "/slow" answers
+-- its path after a second, "/stall" never answers, and anything else
 -- answers with its path.
 hqServer :: HQ.Server
 hqServer req _aux sendResponse = case HQ.requestPath req of
     Just "/" -> sendResponse (HQ.responseBuilder ok200 [] "hello") []
     Just "/fail" -> sendResponse (HQ.responseStreaming ok200 [] failing) []
+    Just "/slow" -> do
+        threadDelay 1000000
+        sendResponse (HQ.responseBuilder ok200 [] "/slow") []
     Just "/stall" ->
         threadDelay 10000000 `E.onException` putMVar stallStopped ()
     -- 'OutBodyStreamingIface' used to be refused with 'error'.

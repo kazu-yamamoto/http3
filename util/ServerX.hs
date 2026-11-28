@@ -25,8 +25,9 @@ import qualified Network.HTTP3.Server as H3
 
 import Network.QUIC
 
-serverHQ :: Connection -> IO ()
-serverHQ = serverX HQ.run
+-- | Taking no request once the 'STM' action fires.
+serverHQ :: STM () -> Connection -> IO ()
+serverHQ stop = serverX $ \conn conf svr -> HQ.runGracefully conn conf svr stop
 
 -- | Going away (GOAWAY) once the 'STM' action fires.
 serverH3 :: STM () -> Connection -> IO ()

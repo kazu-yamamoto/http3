@@ -164,10 +164,11 @@ main = do
                 }
     run sc $ \conn -> counted active $ do
         info <- getConnectionInfo conn
-        let server = case alpn info of
+        let draining' = readTVar draining >>= check
+            server = case alpn info of
                 Just proto | "hq" `BS.isPrefixOf` proto -> serverHQ
-                _ -> serverH3 $ readTVar draining >>= check
-        server conn
+                _ -> serverH3
+        server draining' conn
 
 -- | Running a connection, counted while it runs.
 counted :: TVar Int -> IO a -> IO a
@@ -176,8 +177,9 @@ counted active =
         (atomically $ modifyTVar' active (+ 1))
         (atomically $ modifyTVar' active (subtract 1))
 
--- | Draining, then stopping: HTTP/3 connections are told GOAWAY and
---   answer what they have taken, for 'drainTime' at most.  The server is
+-- | Draining, then stopping: HTTP/3 connections are told GOAWAY, HQ ones
+--   take no more requests, and both answer what they have taken, for
+--   'drainTime' at most.  The server is
 --   then stopped, which closes what is left.
 drainThen :: TVar Bool -> TVar Int -> IO () -> IO ()
 drainThen draining active stopIt = do

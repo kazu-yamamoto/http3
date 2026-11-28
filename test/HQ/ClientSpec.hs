@@ -1,7 +1,9 @@
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE RankNTypes #-}
 
 module HQ.ClientSpec where
 
+import Control.Concurrent.STM
 import qualified Control.Exception as E
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS
@@ -34,10 +36,29 @@ spec = beforeAll setupHQ $
                 let Request outobj = requestNoBody methodGet "/" []
                     noPath = filter ((/= ":path") . fst) $ outObjHeaders outobj
                 send (Request outobj{outObjHeaders = noPath}) `shouldThrow` unsupported
+            it "gives up a client with runGivingUp" $ \_ -> do
+                giveUp <- deadline 200000
+                r <- timeout 3000000 $ QUICC.run testClientConfig $ \conn ->
+                    E.bracket HQ.allocSimpleConfig HQ.freeSimpleConfig $ \conf ->
+                        HQ.runGivingUp conn HQ.defaultClientConfig conf (getting "/stall") giveUp
+                r `shouldBe` Just (Left ())
+            it "returns what runGivingUp's client gives" $ \_ -> do
+                giveUp <- deadline 2000000
+                r <- timeout 3000000 $ QUICC.run testClientConfig $ \conn ->
+                    E.bracket HQ.allocSimpleConfig HQ.freeSimpleConfig $ \conf ->
+                        HQ.runGivingUp conn HQ.defaultClientConfig conf (getting "/") giveUp
+                r `shouldBe` Just (Right "hello")
             -- The reset read as the end, and the body cut short as a whole.
             it "tells the application of a response the server resets" $ \_ ->
                 timeout 3000000 (drainAll $ requestNoBody methodGet "/fail" [])
                     `shouldThrow` streamReset
+
+getting :: ByteString -> HQ.Client ByteString
+getting path sendRequest _aux =
+    sendRequest (requestNoBody methodGet path []) HQ.getResponseBodyChunk
+
+deadline :: Int -> IO (STM ())
+deadline us = (\late -> readTVar late >>= check) <$> registerDelay us
 
 send :: HQ.Request -> IO ByteString
 send req = QUICC.run testClientConfig $ \conn ->

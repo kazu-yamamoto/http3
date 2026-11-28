@@ -5,6 +5,7 @@
 module Network.HQ.Client (
     -- * Runner
     run,
+    runGivingUp,
 
     -- * Client configuration
     H3.ClientConfig,
@@ -41,6 +42,7 @@ module Network.HQ.Client (
     UnsupportedRequest (..),
 ) where
 
+import Control.Concurrent.STM (STM, atomically, orElse)
 import qualified Control.Exception as E
 import Control.Monad (when)
 import qualified Data.ByteString as BS
@@ -52,6 +54,7 @@ import Network.HTTP.Semantics.Client.Internal
 import Network.QUIC (Connection)
 import qualified Network.QUIC as QUIC
 import qualified Network.QUIC.Internal as QUIC
+import qualified System.ThreadManager as T
 
 import qualified Network.HTTP3.Client as H3
 import Network.HTTP3.Context (recvGivingUp)
@@ -71,6 +74,18 @@ run conn _ _ client = client (sendRequest conn) aux
             { auxPossibleClientStreams = fromIntegral <$> QUIC.possibleMyStreams conn
             , auxSendPing = QUIC.sendFrames conn QUIC.RTT1Level [QUIC.Ping]
             }
+
+-- | 'run', giving up once the 'STM' action succeeds: the client is
+--   stopped, and what the action gave is returned as 'Left'.  A client
+--   already done by then is not given up on.
+--
+-- @since 0.2.0
+runGivingUp
+    :: Connection -> H3.ClientConfig -> H3.Config -> Client a -> STM g -> IO (Either g a)
+runGivingUp conn cconf conf client giveUp = T.withThreadManager 5000000 $ \mgr -> do
+    a <- T.forkManagedWithResult mgr "HQ client" $ run conn cconf conf client
+    r <- atomically $ (Right <$> T.waitManagedSTM a) `orElse` (Left <$> giveUp)
+    either (return . Left) (either E.throwIO (return . Right)) r
 
 sendRequest :: Connection -> Request -> (Response -> IO a) -> IO a
 sendRequest conn (Request outobj) processResponse = translating Nothing $ do
