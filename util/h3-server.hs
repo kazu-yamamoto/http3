@@ -156,12 +156,11 @@ main = do
                     (scParameters sc0){initialMaxStreamsUni = 10}
                 , -- H3_NO_ERROR, for what is still open once the drain is over.
                   scCloseReason = (ApplicationProtocolError 0x100, "server is closing")
-                , -- Draining: HTTP/3 connections are told GOAWAY, HQ ones
-                  -- take no more requests, and both answer what they have
-                  -- taken, for 5 sec at most.
-                  scShutdownGrace = 5000000
                 , scInstallShutdownHandler = onSignals
                 }
+    -- Once stopped, HTTP/3 connections are told GOAWAY, HQ ones take no
+    -- more requests, and both answer what they have taken, for
+    -- 'scShutdownGrace' (5 sec by default) at most.
     run sc $ \conn -> do
         info <- getConnectionInfo conn
         let server = case alpn info of

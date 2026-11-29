@@ -91,6 +91,11 @@ run = runServer Nothing
 --   request streams from the second one's ID on rejected, and the
 --   connection ended when the requests taken before it are answered.
 --
+--   That wait has no limit of its own.  With @shutdown@ being quic's
+--   'QUIC.waitServerStoppingSTM', the server closes the connection after
+--   its @scShutdownGrace@ (in "Network.QUIC.Server", 5 sec by default).
+--   Otherwise, the caller bounds it, closing the connection itself.
+--
 --   @since 0.2.0
 runGracefully :: Connection -> Config -> Server -> STM () -> IO ()
 runGracefully conn conf server shutdown = runServer (Just shutdown) conn conf server
