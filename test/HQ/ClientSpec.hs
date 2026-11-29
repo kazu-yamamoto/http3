@@ -36,17 +36,17 @@ spec = beforeAll setupHQ $
                 let Request outobj = requestNoBody methodGet "/" []
                     noPath = filter ((/= ":path") . fst) $ outObjHeaders outobj
                 send (Request outobj{outObjHeaders = noPath}) `shouldThrow` unsupported
-            it "gives up a client with runGivingUp" $ \_ -> do
+            it "gives up a client with runWith" $ \_ -> do
                 giveUp <- deadline 200000
                 r <- timeout 3000000 $ QUICC.run testClientConfig $ \conn ->
                     E.bracket HQ.allocSimpleConfig HQ.freeSimpleConfig $ \conf ->
-                        HQ.runGivingUp conn HQ.defaultClientConfig conf (getting "/stall") giveUp
+                        HQ.runWith conn HQ.defaultClientConfig conf (getting "/stall") giveUp
                 r `shouldBe` Just (Left ())
-            it "returns what runGivingUp's client gives" $ \_ -> do
+            it "returns what runWith's client gives" $ \_ -> do
                 giveUp <- deadline 2000000
                 r <- timeout 3000000 $ QUICC.run testClientConfig $ \conn ->
                     E.bracket HQ.allocSimpleConfig HQ.freeSimpleConfig $ \conf ->
-                        HQ.runGivingUp conn HQ.defaultClientConfig conf (getting "/") giveUp
+                        HQ.runWith conn HQ.defaultClientConfig conf (getting "/") giveUp
                 r `shouldBe` Just (Right "hello")
             -- The reset read as the end, and the body cut short as a whole.
             it "tells the application of a response the server resets" $ \_ ->

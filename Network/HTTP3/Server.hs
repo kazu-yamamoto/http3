@@ -6,7 +6,6 @@ module Network.HTTP3.Server (
     -- * Runner
     run,
     runGracefully,
-    runWith,
 
     -- * Common configuration
     Config,
@@ -52,7 +51,6 @@ module Network.HTTP3.Server (
     -- * Internal
     runIO,
     runIOGracefully,
-    runIOWith,
     ServerIO (..),
 ) where
 
@@ -99,13 +97,6 @@ run = runServer Nothing
 --   @since 0.2.0
 runGracefully :: Connection -> Config -> Server -> STM () -> IO ()
 runGracefully conn conf server shutdown = runServer (Just shutdown) conn conf server
-
--- | The same as 'runGracefully' with the 'STM' action first.
---
---   @since 0.1.10
-runWith :: STM () -> Connection -> Config -> Server -> IO ()
-runWith shutdown conn conf server = runGracefully conn conf server shutdown
-{-# DEPRECATED runWith "Use runGracefully" #-}
 
 runServer :: Maybe (STM ()) -> Connection -> Config -> Server -> IO ()
 runServer mstop conn conf server = withContext conn conf (fromMaybe STM.retry mstop) (return ()) $ \ctx -> do
@@ -199,14 +190,6 @@ runIO = runIOServer Nothing
 runIOGracefully
     :: Connection -> Config -> (ServerIO Stream -> IO (IO ())) -> STM () -> IO ()
 runIOGracefully conn conf action shutdown = runIOServer (Just shutdown) conn conf action
-
--- | The same as 'runIOGracefully' with the 'STM' action first.
---
---   @since 0.1.10
-runIOWith
-    :: STM () -> Connection -> Config -> (ServerIO Stream -> IO (IO ())) -> IO ()
-runIOWith shutdown conn conf action = runIOGracefully conn conf action shutdown
-{-# DEPRECATED runIOWith "Use runIOGracefully" #-}
 
 runIOServer
     :: Maybe (STM ())

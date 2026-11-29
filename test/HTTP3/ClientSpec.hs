@@ -89,12 +89,12 @@ spec =
                                 req = C.requestStreaming methodPost "/" [] body
                             C.sendRequestWith sendRequest req (\_ -> return ()) giveUp
                 r `shouldBe` Just (Right ())
-        it "gives up a connection with runGivingUp" $
+        it "gives up a connection with runWith" $
             E.bracket (setupWith silent) teardown $ \_ -> do
                 giveUp <- deadline 200000
                 r <- timeout 3000000 $ QUICC.run testClientConfig $ \conn ->
                     E.bracket C.allocSimpleConfig C.freeSimpleConfig $ \conf ->
-                        C.runGivingUp
+                        C.runWith
                             conn
                             testH3ClientConfig
                             conf
@@ -110,7 +110,7 @@ spec =
                 giveUp <- deadline 200000
                 r <- timeout 3000000 $ QUICC.run testClientConfig $ \conn ->
                     E.bracket C.allocSimpleConfig C.freeSimpleConfig $ \conf ->
-                        C.runGivingUp conn testH3ClientConfig conf (\_ _ -> return ()) giveUp
+                        C.runWith conn testH3ClientConfig conf (\_ _ -> return ()) giveUp
                 r `shouldBe` Just (Left ())
 
 -- | A plain QUIC server doing this to every request stream.
