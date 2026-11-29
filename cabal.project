@@ -4,7 +4,7 @@ packages: .
 source-repository-package
   type: git
   location: https://github.com/kazu-yamamoto/quic.git
-  tag: f9e27a521885efbe15adde3d1dbed5be5019a5d0
+  tag: 8aa5d97da8523b5b774904c4aae70e5a805e64ac
 source-repository-package
   type: git
   location: https://github.com/kazu-yamamoto/http2.git
