@@ -63,7 +63,7 @@ import Network.HTTP3.Error (
     UnsupportedRequest (..),
     translating,
  )
-import Network.HTTP3.Recv (newSourceWith, readSource')
+import Network.HTTP3.Recv (newSourceReading, readSource')
 
 -- | Running an HQ client.
 run :: Connection -> H3.ClientConfig -> H3.Config -> Client a -> IO a
@@ -115,7 +115,7 @@ sendRequest conn (Request outobj) processResponse = translating Nothing $ do
         QUIC.sendStreamManyWith strm [requestLine] giveUp >>= givenUp
         QUIC.shutdownStreamWith strm giveUp >>= givenUp
         writeIORef sent True
-        src <- newSourceWith strm $ recvGivingUp giveUp strm 1024
+        src <- newSourceReading strm $ recvGivingUp giveUp strm 1024
         refH <- newIORef Nothing
         vt <- toTokenHeaderTable []
         let rsp = Response $ InpObj vt Nothing (readB strm src) refH

@@ -5,7 +5,7 @@ module Network.HTTP3.Recv (
     Source,
     newSource,
     newSourceOrStop,
-    newSourceWith,
+    newSourceReading,
     newSourceGivingUp,
     readSource,
     readSource',
@@ -43,16 +43,17 @@ data Source = Source
     }
 
 newSource :: Stream -> IO Source
-newSource strm = newSourceWith strm $ recvStream strm 1024
+newSource strm = newSourceReading strm $ recvStream strm 1024
 
 -- | A source which gives up with 'Stopping' once the context is stopping.
 newSourceOrStop :: Context -> Stream -> IO Source
-newSourceOrStop ctx strm = newSourceWith strm $ recvOrStop ctx strm 1024
+newSourceOrStop ctx strm = newSourceReading strm $ recvOrStop ctx strm 1024
 
-newSourceWith :: Stream -> IO ByteString -> IO Source
-newSourceWith strm rd = newSourceGivingUp strm rd STM.retry
+-- | A source reading the stream with the action given.
+newSourceReading :: Stream -> IO ByteString -> IO Source
+newSourceReading strm rd = newSourceGivingUp strm rd STM.retry
 
--- | 'newSourceWith' whose blocked field sections give up on the 'STM' action.
+-- | 'newSourceReading' whose blocked field sections give up on the 'STM' action.
 newSourceGivingUp :: Stream -> IO ByteString -> STM () -> IO Source
 newSourceGivingUp strm rd giveUp =
     Source strm rd <$> newIORef Nothing <*> newIORef False <*> pure giveUp
