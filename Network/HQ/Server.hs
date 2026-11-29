@@ -71,6 +71,7 @@ run = runServer retry
 -- | Like 'run', but once the 'STM' action @shutdown@ fires, no request is
 --   taken any more, and this returns when the requests taken are answered
 --   or the connection is gone.  HTTP\/0.9 has no GOAWAY to tell the peer.
+--   The wait is bounded as for HTTP\/3's @runGracefully@.
 --
 --   @since 0.2.0
 runGracefully :: Connection -> Config -> Server -> STM () -> IO ()
