@@ -60,6 +60,7 @@ module Network.HTTP3.Client (
 ) where
 
 import qualified System.ThreadManager as T
+import Control.Concurrent (killThread)
 import Control.Concurrent.STM (STM, atomically, orElse, retry, throwSTM)
 import qualified Control.Exception as E
 import qualified Data.ByteString.Char8 as C8
@@ -214,13 +215,15 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
     -- Why we reset the stream, if we did: the reset ends what we receive
     -- too, and that end is not the response's.
     failed <- newIORef Nothing
+    -- Stopping the sender, once forked.
+    stopSender <- newIORef $ return ()
     refuseIfGoingAway ctx
     -- The server answering is an application running: the connection is
     -- kept alive meanwhile, as over HTTP/2.
-    E.bracket (newStreamWith ctx giveUp) (done sent) $ \strm ->
+    E.bracket (newStreamWith ctx giveUp) (done sent stopSender) $ \strm ->
         keepingAlive ctx $ translating (Just $ QUIC.streamId strm) $ do
             ans <- startRequest ctx strm
-            forkApp ctx "H3 client: sendRequest" $
+            sender <- forkAppWithResult ctx "H3 client: sendRequest" $
                 ( do
                     sendHeader ctx strm hdr'
                     whole <- sendBody ctx strm outobj
@@ -245,6 +248,7 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
                         _ -> do
                             atomicWriteIORef failed $ Just se
                             QUIC.resetStream strm H3RequestCancelled
+            writeIORef stopSender $ killThread $ T.managedThreadId sender
             let recv n = do
                     bs <- recvGivingUp giveUp strm n
                     mfailed <- if C8.null bs then readIORef failed else return Nothing
@@ -311,13 +315,17 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
     -- short, and is reset (H3_REQUEST_CANCELLED).  'closeStream' used to be
     -- called either way, and it ends the sending part with a FIN: the server
     -- took a request body cut short for a whole one.  The sender, if it is
-    -- still at it, finds the stream closed and stops.
-    done sent strm = do
+    -- still at it, is killed: one blocked in the caller's body used to be
+    -- left until the connection ended.
+    done :: IORef Bool -> IORef (IO ()) -> QUIC.Stream -> IO ()
+    done sent stopSender strm = do
         endRequest ctx strm
         complete <- readIORef sent
         if complete
             then void $ QUIC.closeStreamWith strm H3RequestCancelled giveUp
-            else QUIC.resetStream strm H3RequestCancelled
+            else do
+                join $ readIORef stopSender
+                QUIC.resetStream strm H3RequestCancelled
     giveUp = outObjGiveUp outobj
     hdr = outObjHeaders outobj
     isIPv6 = isJust (readMaybe auth :: Maybe IPv6)

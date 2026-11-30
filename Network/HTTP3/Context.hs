@@ -137,15 +137,19 @@ withContext :: Connection -> Config -> STM () -> IO a -> (Context -> IO a) -> IO
 withContext conn conf opening givenUp action =
     E.try (newContext conn conf opening) >>= either (\SetupGivenUp -> givenUp) (withContext' action)
 
-withContext' :: (Context -> IO a) -> Context -> IO a
-withContext' action ctx = do
+-- | The decoder stream's writer is forked here, not while the context is
+--   made: a setup failing after it would leave it with nobody to stop it.
+withContext' :: (Context -> IO a) -> (Context, IO ()) -> IO a
+withContext' action (ctx, writerD) = do
     let lib = ctxThreadManager ctx
         app = ctxAppThreadManager ctx
         waitFor mgr _ = void $ T.waitUntilAllGoneFor mgr stopTimeout
+        forkWriter =
+            T.forkManaged lib "H3 decoder stream" $ endingOnConnectionError writerD
     T.stopGracefullyAfter
         lib
         stopTimeout
-        (T.stopAfter app (action ctx) $ waitFor app)
+        (forkWriter >> T.stopAfter app (action ctx) (waitFor app))
         $ waitFor lib
 
 -- | How long the threads are given to end after they have been told to,
@@ -161,7 +165,8 @@ stopTimeout = 1500000
 maxControlFrameSize :: Int
 maxControlFrameSize = 65536
 
-newContext :: Connection -> Config -> STM () -> IO Context
+-- | A context, and the writer of our decoder stream, to be forked.
+newContext :: Connection -> Config -> STM () -> IO (Context, IO ())
 newContext conn conf opening = do
     -- RFC 9114 Sec 5.2: a normal end is closed with H3_NO_ERROR, and the
     -- peer's is taken as one.
@@ -171,8 +176,6 @@ newContext conn conf opening = do
     -- as a peer granting no credit would hold them for good.
     (sendEI, sendDI, ctxSendControl, writerD) <-
         setupUnidirectional conn conf (T.waitStoppingSTM ctxThreadManager) opening
-    T.forkManaged ctxThreadManager "H3 decoder stream" $
-        endingOnConnectionError writerD
     (ctxQEncoder, handleDI, dyntblE) <- newQEncoder (confQEncoderConfig conf) sendEI
     -- newQDecoder passes dyntbl for decoder to handleEI internally
     -- A section blocked on the peer's encoder stream gives up as the
@@ -216,7 +219,7 @@ newContext conn conf opening = do
     ctxLastRequest <- newTVarIO Nothing
     ctxInFlight <- newTVarIO IntSet.empty
     let ctxConnection = conn
-    return Context{..}
+    return (Context{..}, writerD)
   where
     ignoreSync :: E.SomeException -> IO ()
     ignoreSync se
