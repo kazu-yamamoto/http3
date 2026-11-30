@@ -7,7 +7,7 @@
 module Network.HTTP3.Client (
     -- * Runner
     run,
-    runGivingUp,
+    runWith,
 
     -- * Client configuration
     ClientConfig,
@@ -100,7 +100,7 @@ defaultClientConfig =
 
 -- | Running an HTTP\/3 client.
 run :: Connection -> ClientConfig -> Config -> Client a -> IO a
-run conn cconf conf client = runWith conn cconf conf client retry
+run conn cconf conf client = runRaising conn cconf conf client retry
 
 -- | 'run', giving up once the 'STM' action succeeds: the connection is
 --   closed with H3_NO_ERROR, and what the action gave is returned as
@@ -109,10 +109,10 @@ run conn cconf conf client = runWith conn cconf conf client retry
 --   once it has, as a deadline does.
 --
 -- @since 0.2.0
-runGivingUp
+runWith
     :: Connection -> ClientConfig -> Config -> Client a -> STM g -> IO (Either g a)
-runGivingUp conn cconf conf client giveUp = do
-    r <- E.try $ runWith conn cconf conf client $ void giveUp
+runWith conn cconf conf client giveUp = do
+    r <- E.try $ runRaising conn cconf conf client $ void giveUp
     case r of
         Right x -> return $ Right x
         -- Whatever the client ended with, it was given up on.  Not the
@@ -123,8 +123,8 @@ runGivingUp conn cconf conf client giveUp = do
                 mg <- atomically $ (Just <$> giveUp) `orElse` return Nothing
                 maybe (E.throwIO e) (return . Left) mg
 
-runWith :: Connection -> ClientConfig -> Config -> Client a -> STM () -> IO a
-runWith conn ClientConfig{..} conf client giveUp = untranslating $ withContext conn conf giveUp (E.throwIO ClientGivenUp) $ \ctx -> do
+runRaising :: Connection -> ClientConfig -> Config -> Client a -> STM () -> IO a
+runRaising conn ClientConfig{..} conf client giveUp = untranslating $ withContext conn conf giveUp (E.throwIO ClientGivenUp) $ \ctx -> do
     forkManaged ctx "H3 client: readerClient" $ readerClient ctx
     -- Given up on, the client is stopped, as http2 does; returning, this
     -- ends the connection as any client returning does.  The client is
@@ -140,7 +140,7 @@ runWith conn ClientConfig{..} conf client giveUp = untranslating $ withContext c
             , auxSendPing = QUIC.sendFrames conn QUIC.RTT1Level [QUIC.Ping]
             }
 
--- | What 'runWith' throws once it has given up, for 'runGivingUp'.
+-- | What 'runRaising' throws once it has given up, for 'runWith'.
 data ClientGivenUp = ClientGivenUp
     deriving (Show)
 

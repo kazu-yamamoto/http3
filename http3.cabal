@@ -100,6 +100,7 @@ executable h3-server
     other-modules:
         Common
         ServerX
+        Signal
 
     default-language:   Haskell2010
     default-extensions: Strict StrictData
@@ -131,8 +132,9 @@ executable h3-client
     main-is:            h3-client.hs
     hs-source-dirs:     util
     other-modules:
-        Common
         ClientX
+        Common
+        Signal
 
     default-language:   Haskell2010
     default-extensions: Strict StrictData

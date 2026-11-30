@@ -11,6 +11,7 @@ module ClientX (
 
 import Control.Concurrent
 import Control.Concurrent.Async
+import Control.Concurrent.STM
 import qualified Control.Exception as E
 import Control.Monad
 import Data.ByteString (ByteString)
@@ -39,20 +40,21 @@ data Misc = Misc
     , miscInteractive :: Bool
     }
 
-type Cli = Misc -> [Path] -> Connection -> IO ()
+-- | A client, given up on once the 'STM' action succeeds.
+type Cli g = Misc -> [Path] -> Connection -> STM g -> IO (Either g ())
 
-clientHQ :: Int -> Cli
-clientHQ n = clientX n HQ.run
+clientHQ :: Int -> Cli g
+clientHQ n = clientX n HQ.runWith
 
-clientH3 :: Int -> Cli
-clientH3 n = clientX n H3.run
+clientH3 :: Int -> Cli g
+clientH3 n = clientX n H3.runWith
 
 clientX
     :: Int
-    -> (Connection -> ClientConfig -> Config -> Client () -> IO ())
-    -> Cli
-clientX n0 run misc@Misc{..} paths conn = E.bracket H3.allocSimpleConfig H3.freeSimpleConfig $ \conf ->
-    run conn cliconf conf $ client conn misc n0 paths
+    -> (Connection -> ClientConfig -> Config -> Client () -> STM g -> IO (Either g ()))
+    -> Cli g
+clientX n0 runWith misc@Misc{..} paths conn giveUp = E.bracket H3.allocSimpleConfig H3.freeSimpleConfig $ \conf ->
+    runWith conn cliconf conf (client conn misc n0 paths) giveUp
   where
     cliconf =
         H3.defaultClientConfig
@@ -107,14 +109,12 @@ console paths aux conn go = do
     putStrLn "n -- NAT rebinding"
     loop
   where
-    -- The end of the input ends the console; anything else is thrown.
+    -- The end of the input or of the connection ends the console.
     loop = do
         hSetBuffering stdout NoBuffering
         putStr "> "
         hSetBuffering stdout LineBuffering
-        ml <-
-            (Just <$> getLine) `E.catch` \e ->
-                if isEOFError e then return Nothing else E.throwIO e
+        ml <- readLineOrEnd conn
         case ml of
             Nothing -> return ()
             Just l -> command l
@@ -135,3 +135,21 @@ console paths aux conn go = do
             _ -> do
                 putStrLn "No such command"
                 loop
+
+-- | A line from the console, or 'Nothing' at the end of the input or once
+--   the connection is over.  The line is read in a thread of its own,
+--   left blocked then: a read cannot be cancelled on every platform.
+readLineOrEnd :: Connection -> IO (Maybe String)
+readLineOrEnd conn = do
+    var <- newEmptyTMVarIO
+    _ <- forkIO $ do
+        ml <-
+            (Just <$> getLine) `E.catch` \e ->
+                if isEOFError e then return Nothing else E.throwIO e
+        atomically $ putTMVar var ml
+    r <- E.try $ atomically $ takeTMVar var `orElse` QUIC.waitFinishedSTM conn
+    case r of
+        Right ml -> return ml
+        Left e -> do
+            putStrLn $ "Connection ended: " ++ show (e :: QUIC.QUICException)
+            return Nothing

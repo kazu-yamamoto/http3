@@ -1,5 +1,4 @@
 {-# LANGUAGE BangPatterns #-}
-{-# LANGUAGE CPP #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE TupleSections #-}
@@ -15,11 +14,7 @@ import Network.TLS (Credentials (..), credentialLoadX509)
 import qualified Network.TLS.SessionManager as SM
 import System.Console.GetOpt
 import System.Environment (getArgs)
-import System.Exit
 import System.IO
-#ifndef mingw32_HOST_OS
-import System.Posix.Signals (Handler (..), installHandler, sigINT, sigTERM)
-#endif
 import Text.Read (readMaybe)
 
 import Common
@@ -27,6 +22,7 @@ import Network.QUIC
 import Network.QUIC.Internal
 import Network.QUIC.Server
 import ServerX
+import Signal
 
 data Options = Options
     { optDebugLogDir :: Maybe FilePath
@@ -36,6 +32,8 @@ data Options = Options
     , optCertFile :: FilePath
     , optKeyFile :: FilePath
     , optRetry :: Bool
+    , optIdleTimeout :: Int
+    , optGrace :: Int
     }
     deriving (Show)
 
@@ -49,61 +47,67 @@ defaultOptions =
         , optCertFile = "servercert.pem"
         , optKeyFile = "serverkey.pem"
         , optRetry = False
+        , optIdleTimeout = 30
+        , optGrace = 30
         }
 
-options :: [OptDescr (Options -> Options)]
+options :: [OptDescr (Opt Options)]
 options =
     [ Option
         ['d']
         ["debug-log-dir"]
-        (ReqArg (\dir o -> o{optDebugLogDir = Just dir}) "<dir>")
+        (ReqArg (\dir o -> Right o{optDebugLogDir = Just dir}) "<dir>")
         "directory to store a debug file"
     , Option
         ['q']
         ["qlog-dir"]
-        (ReqArg (\dir o -> o{optQLogDir = Just dir}) "<dir>")
+        (ReqArg (\dir o -> Right o{optQLogDir = Just dir}) "<dir>")
         "directory to store qlog"
     , Option
         ['l']
         ["key-log-file"]
-        (ReqArg (\file o -> o{optKeyLogFile = Just file}) "<file>")
+        (ReqArg (\file o -> Right o{optKeyLogFile = Just file}) "<file>")
         "a file to store negotiated secrets"
     , Option
         ['g']
         ["groups"]
-        (ReqArg (\gs o -> o{optGroups = Just gs}) "<groups>")
+        (ReqArg (\gs o -> Right o{optGroups = Just gs}) "<groups>")
         "groups for key exchange"
     , Option
         ['c']
         ["cert"]
-        (ReqArg (\fl o -> o{optCertFile = fl}) "<file>")
+        (ReqArg (\fl o -> Right o{optCertFile = fl}) "<file>")
         "certificate file"
     , Option
         ['k']
         ["key"]
-        (ReqArg (\fl o -> o{optKeyFile = fl}) "<file>")
+        (ReqArg (\fl o -> Right o{optKeyFile = fl}) "<file>")
         "key file"
     , Option
         ['S']
         ["retry"]
-        (NoArg (\o -> o{optRetry = True}))
+        (NoArg (\o -> Right o{optRetry = True}))
         "require stateless retry"
+    , Option
+        ['I']
+        ["idle-timeout"]
+        (ReqArg (numArg "idle timeout" $ \n o -> o{optIdleTimeout = n}) "<sec>")
+        "idle timeout (0: none, default: 30)"
+    , Option
+        ['G']
+        ["grace"]
+        (ReqArg (numArg "grace" $ \n o -> o{optGrace = n}) "<sec>")
+        "grace to drain when stopped (0: close at once, default: 30)"
     ]
 
 usage :: String
 usage = "Usage: h3-server [OPTION] addr [addrs] port"
 
 showUsageAndExit :: String -> IO a
-showUsageAndExit msg = do
-    putStrLn msg
-    putStrLn $ usageInfo usage options
-    exitFailure
+showUsageAndExit = exitUsage usage options
 
 serverOpts :: [String] -> IO (Options, [String])
-serverOpts argv =
-    case getOpt Permute options argv of
-        (o, n, []) -> return (foldl (flip id) defaultOptions o, n)
-        (_, _, errs) -> showUsageAndExit $ concat errs
+serverOpts = parseOpts usage options defaultOptions
 
 chooseALPN :: Version -> [ByteString] -> IO ByteString
 chooseALPN ver protos = return $ case mh3idx of
@@ -153,28 +157,21 @@ main = do
                   -- left pending.  RFC 9114, section 6.2, suggests allowing
                   -- more anyway, for extensions and reserved stream types.
                   scParameters =
-                    (scParameters sc0){initialMaxStreamsUni = 10}
+                    (scParameters sc0)
+                        { initialMaxStreamsUni = 10
+                        , maxIdleTimeout = Milliseconds $ fromIntegral optIdleTimeout * 1000
+                        }
                 , -- H3_NO_ERROR, for what is still open once the drain is over.
                   scCloseReason = (ApplicationProtocolError 0x100, "server is closing")
-                , scInstallShutdownHandler = onSignals
+                , scShutdownGrace = secondsToMicro optGrace
+                , scInstallShutdownHandler = onInterrupt
                 }
     -- Once stopped, HTTP/3 connections are told GOAWAY, HQ ones take no
-    -- more requests, and both answer what they have taken, for
-    -- 'scShutdownGrace' (5 sec by default) at most.
+    -- more requests, and both answer what they have taken, for the grace
+    -- at most.  Then it returns: a normal end.
     run sc $ \conn -> do
         info <- getConnectionInfo conn
         let server = case alpn info of
                 Just proto | "hq" `BS.isPrefixOf` proto -> serverHQ
                 _ -> serverH3
         server (waitServerStoppingSTM conn) conn
-
--- | Stopping on SIGINT or SIGTERM.  Stopping only sets a variable, so the
---   handler returns at once.  On Windows, Ctrl-C interrupts 'run' instead.
-onSignals :: IO () -> IO ()
-#ifndef mingw32_HOST_OS
-onSignals act =
-    forM_ [sigINT, sigTERM] $ \sig ->
-        installHandler sig (CatchOnce act) Nothing
-#else
-onSignals _ = return ()
-#endif
