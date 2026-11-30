@@ -142,7 +142,7 @@ withContext' action ctx = do
     let lib = ctxThreadManager ctx
         app = ctxAppThreadManager ctx
         waitFor mgr _ = void $ T.waitUntilAllGoneFor mgr stopTimeout
-    T.stopAfterWithGrace
+    T.stopGracefullyAfter
         lib
         stopTimeout
         (T.stopAfter app (action ctx) $ waitFor app)
@@ -181,7 +181,7 @@ newContext conn conf opening = do
             (T.waitStoppingSTM ctxThreadManager >> throwSTM Stopping)
                 `orElse` waitFinishedSTM conn
     (ctxQDecoder, handleEI) <-
-        newQDecoderGivingUp (confQDecoderConfig conf) giveUp sendDI
+        newQDecoderStoppableBySection (confQDecoderConfig conf) giveUp sendDI
     let ctxMaxFieldSectionSize = dcMaxFieldSectionSize $ confQDecoderConfig conf
     ctxPeerGoAway <- newTVarIO Nothing
     ctxRequests <- newTVarIO IntMap.empty
@@ -491,12 +491,12 @@ stoppingSTM Context{..} = T.waitStoppingSTM ctxThreadManager
 -- | A library thread whose end is waited for: told to stop with a grace
 --   when the context ends ('withContext').
 forkLibWithResult :: Context -> String -> IO a -> IO (T.Managed a)
-forkLibWithResult Context{..} = T.forkManagedWithResult ctxThreadManager
+forkLibWithResult Context{..} = T.forkManagedResult ctxThreadManager
 
 -- | A thread of the application's code whose end is waited for: killed
 --   when the context ends ('withContext').
 forkAppWithResult :: Context -> String -> IO a -> IO (T.Managed a)
-forkAppWithResult Context{..} = T.forkManagedWithResult ctxAppThreadManager
+forkAppWithResult Context{..} = T.forkManagedResult ctxAppThreadManager
 
 sendGoAway :: Context -> StreamId -> IO ()
 sendGoAway Context{..} lim = do
