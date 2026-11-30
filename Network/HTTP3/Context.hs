@@ -148,9 +148,10 @@ withContext' action ctx = do
         (T.stopAfter app (action ctx) $ waitFor app)
         $ waitFor lib
 
--- | How long the threads are given to end after they have been told to.
---   Unwinding takes milliseconds; this is for one that does not stop.
---   Three such waits fit in the 5 s quic gives the application's thread.
+-- | How long the threads are given to end after they have been told to,
+--   in microseconds.  Unwinding takes milliseconds; this is for one that
+--   does not stop.  Three such waits fit in the 5 s quic gives the
+--   application's thread.
 stopTimeout :: Int
 stopTimeout = 1500000
 

@@ -26,7 +26,8 @@ defaultHooks =
         , onDecoderStreamCreated = \_ -> return ()
         }
 
--- | Configuration for HTTP\/3 or HQ.
+-- | Configuration for HTTP\/3 or HQ.  Durations here are in
+--   microseconds.
 data Config = Config
     { confHooks :: Hooks
     , confQEncoderConfig :: QEncoderConfig
