@@ -183,7 +183,7 @@ clientOpts :: [String] -> IO (Options, [String])
 clientOpts = parseOpts usage options defaultOptions
 
 main :: IO ()
-main = do
+main = reportingIOErrors $ do
     args <- getArgs
     (opts@Options{..}, ips) <- clientOpts args
     (host, port, paths) <- case ips of
@@ -421,11 +421,12 @@ runOrGiveUp giveUp cc client = do
     r <- runWith cc (\conn -> atomically (writeTVar started True) >> client g conn) handshaking
     case join r of
         Right x -> return x
-        Left why -> do
-            putStrLn $ "Given up: " ++ show why
-            exitWith $ ExitFailure $ case why of
-                TimedOut -> 124
-                Interrupted -> 130
+        Left TimedOut -> do
+            putStrLn "Gave up: timeout"
+            exitWith $ ExitFailure 124
+        Left Interrupted -> do
+            putStrLn "Gave up: interrupted"
+            exitWith $ ExitFailure 130
 
 printThroughput :: UnixTime -> UnixTime -> ConnectionStats -> IO ()
 printThroughput t1 t2 st =
