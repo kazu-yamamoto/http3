@@ -7,7 +7,8 @@ constructors of the configuration records are hidden.  The library's
 threads are now told to stop and return by themselves, and a client can
 give up on a request or the connection (the clients' `runWith`).  The
 server's `runWith` and `runIOWith` are now `runGracefully` and
-`runIOGracefully`, and HQ's server has `runGracefully` too.  In `runIO`, `sioReadRequest` throws an `HTTPError` once the connection is
+`runIOGracefully`, and HQ's server has `runGracefully` too.  In
+`runIO`, `sioReadRequest` throws an `HTTPError` once the connection is
 over, and the application's threads are given a second before they are
 killed.
 
