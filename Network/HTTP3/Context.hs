@@ -27,6 +27,7 @@ module Network.HTTP3.Context (
     forkLibWithResult,
     forkAppWithResult,
     stoppingSTM,
+    appEndingSTM,
     forkAppFinally,
     keepingAlive,
     Stopping (..),
@@ -90,7 +91,10 @@ data Context = Context
     --   manager is stopped ('T.waitStoppingSTM').
     , ctxAppThreadManager :: T.ThreadManager
     -- ^ The threads which run the application's code, which knows
-    --   nothing of that: they are killed.
+    --   nothing of that: they are given 'appGrace', then killed.
+    , ctxAppEnding :: TVar Bool
+    -- ^ Set once the action is done, for a wait of the application's
+    --   to end on ('appEndingSTM').
     , ctxHooks :: Hooks
     , ctxMySockAddr :: SockAddr
     , ctxPeerSockAddr :: SockAddr
@@ -122,9 +126,11 @@ data Answer = Waiting | Answered | Rejected deriving (Eq)
 --   threads out before returning: they are using the connection, which
 --   the caller tears down once this returns.
 --
--- The application's threads are killed, as user code is.  The library's
--- are told and return by themselves; one which has not after 'stopTimeout'
--- is killed as the last resort.  The waits are capped because an
+-- The application's threads waiting on us are told ('appEndingSTM') and
+-- given 'appGrace' to return; the ones still there are killed, as user
+-- code is, at once on an asynchronous exception.  The library's threads
+-- are told and return by themselves; one which has not after
+-- 'stopTimeout' is killed as the last resort.  The waits are capped because an
 -- application which swallows the exception could otherwise keep this from
 -- ever returning.  quic waits for its own threads with no cap, because
 -- those are all its own and are known to end.
@@ -147,15 +153,28 @@ withContext' action (ctx, writerD) = do
     T.stopGracefullyAfter
         lib
         stopTimeout
-        (forkWriter >> T.stopAfter app (action ctx) (waitFor app))
+        (forkWriter >> T.stopAfter app closing (waitFor app))
         $ waitFor lib
+  where
+    closing = E.mask $ \restore -> do
+        r <- E.try $ restore $ action ctx
+        atomically $ writeTVar (ctxAppEnding ctx) True
+        case r of
+            Left e | isAsyncException e -> return ()
+            _ -> void $ T.waitUntilAllGoneFor (ctxAppThreadManager ctx) appGrace
+        either (E.throwIO :: E.SomeException -> IO a) return r
 
 -- | How long the threads are given to end after they have been told to,
 --   in microseconds.  Unwinding takes milliseconds; this is for one that
---   does not stop.  Three such waits fit in the 5 s quic gives the
---   application's thread.
+--   does not stop.  Three such waits and 'appGrace' fit in the 5 s quic
+--   gives the application's thread.
 stopTimeout :: Int
-stopTimeout = 1500000
+stopTimeout = 1000000
+
+-- | How long the application's threads are given to return once the
+--   action is done, before they are killed, as over HTTP\/2.
+appGrace :: Int
+appGrace = 1000000
 
 -- | The most of a frame on the peer's control stream held while it arrives.
 --   SETTINGS_MAX_FIELD_SECTION_SIZE was used, which is about field sections
@@ -213,6 +232,7 @@ newContext conn conf opening = do
                 (encodeDecoderInstructions [StreamCancellation sid] >>= sendDI)
                     `E.catch` ignoreSync
     ctxAppThreadManager <- T.newThreadManager
+    ctxAppEnding <- newTVarIO False
     ctxGoAway <- newTVarIO Nothing
     ctxLastRequest <- newTVarIO Nothing
     ctxInFlight <- newTVarIO IntSet.empty
@@ -485,13 +505,18 @@ waitPTO ctx@Context{..} = do
 stoppingSTM :: Context -> STM ()
 stoppingSTM Context{..} = T.waitStoppingSTM ctxThreadManager
 
+-- | Succeeding once the action is done: what a wait of the application's
+--   ends on, before the application's threads are killed.
+appEndingSTM :: Context -> STM ()
+appEndingSTM Context{..} = readTVar ctxAppEnding >>= check
+
 -- | A library thread whose end is waited for: told to stop with a grace
 --   when the context ends ('withContext').
 forkLibWithResult :: Context -> String -> IO a -> IO (T.Managed a)
 forkLibWithResult Context{..} = T.forkManagedResult ctxThreadManager
 
--- | A thread of the application's code whose end is waited for: killed
---   when the context ends ('withContext').
+-- | A thread of the application's code whose end is waited for: given
+--   'appGrace', then killed, when the context ends ('withContext').
 forkAppWithResult :: Context -> String -> IO a -> IO (T.Managed a)
 forkAppWithResult Context{..} = T.forkManagedResult ctxAppThreadManager
 

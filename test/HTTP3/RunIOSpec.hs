@@ -11,7 +11,9 @@ import Control.Monad
 import qualified Data.ByteString as B
 import Data.ByteString.Builder (Builder, byteString)
 import Data.IORef
+import Data.Maybe (isJust)
 import Network.HTTP.Types
+import qualified Network.HTTP.Semantics.Error as HE
 import qualified Network.HTTP3.Client as C
 import Network.HTTP3.Server
 import qualified Network.QUIC as QUIC
@@ -38,6 +40,12 @@ spec =
             E.bracket (setupReading returned) teardown $ \_ -> do
                 timeout 3000000 noRequest `shouldReturn` Just ()
                 timeout 8000000 (takeMVar returned) `shouldReturn` Just ()
+        it "tells an application reading that the connection is over" $ do
+            -- It was killed with no grace while waiting, as over HTTP/2 before.
+            told <- newEmptyMVar
+            E.bracket (setupTold told) teardown $ \_ -> do
+                timeout 3000000 noRequest `shouldReturn` Just ()
+                timeout 3000000 (takeMVar told) `shouldReturn` Just True
         it "rejects the requests left unread once sioDone is called" $ do
             -- They held the drain of the GOAWAY, and the connection with it,
             -- until the idle timeout.
@@ -108,6 +116,21 @@ setupReading returned = do
         E.bracket allocSimpleConfig freeSimpleConfig $ \conf ->
             runIO conn conf (\sio -> return $ forever $ sioReadRequest sio)
                 `E.finally` putMVar returned ()
+    threadDelay 500000 -- give enough time to the server
+    return tid
+
+-- | A server whose application reads requests, telling whether what ended
+-- it was the connection's end, as an 'HE.HTTPError', rather than a kill.
+setupTold :: MVar Bool -> IO ThreadId
+setupTold told = do
+    sc <- makeTestServerConfig
+    tid <- forkIO $ QUICS.run sc $ \conn ->
+        E.bracket allocSimpleConfig freeSimpleConfig $ \conf ->
+            runIO conn conf $ \sio -> return $ do
+                r <- E.try $ forever $ sioReadRequest sio
+                putMVar told $ case r of
+                    Left e -> isJust (E.fromException e :: Maybe HE.HTTPError)
+                    Right () -> False
     threadDelay 500000 -- give enough time to the server
     return tid
 

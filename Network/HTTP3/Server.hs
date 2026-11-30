@@ -177,6 +177,9 @@ serveGoingAway ctx serve told = do
     s <- forkLibWithResult ctx "H3 server" serve
     void $ T.waitEitherManaged g s
 
+-- | Serving with the application's own loop, which takes the requests
+--   with 'sioReadRequest'.  That throws an 'HE.HTTPError' once the
+--   connection is over, and the application is killed a second later.
 runIO :: Connection -> Config -> (ServerIO Stream -> IO (IO ())) -> IO ()
 runIO = runIOServer Nothing
 
@@ -211,7 +214,11 @@ runIOServer mstop conn conf action = withContext conn conf (fromMaybe STM.retry 
             ServerIO
                 { sioMySockAddr = localSockAddr info
                 , sioPeerSockAddr = remoteSockAddr info
-                , sioReadRequest = atomically $ readTQueue reqq
+                , -- Throwing once the connection or the server is over, as
+                  -- over HTTP/2, rather than waiting to be killed.
+                  sioReadRequest = translating Nothing $ atomically $ do
+                    over `orElse` return ()
+                    readTQueue reqq
                 , sioWriteResponse = \strm rsp -> do
                     let sid = QUIC.streamId strm
                     translating (Just $ QUIC.streamId strm) (sendResponseIO ctx strm rsp) `E.finally` do
@@ -231,6 +238,7 @@ runIOServer mstop conn conf action = withContext conn conf (fromMaybe STM.retry 
         -- does.  This used to wait for streams for good, and so the
         -- connection was left open until the peer or the idle timeout ended it.
         appDone = readTVar done >>= check
+        over = QUIC.waitFinishedSTM conn `orElse` (appEndingSTM ctx >> throwSTM Stopping)
     io <- action sio
     -- A thread per stream, as in 'run'.  Reading HEADERS on the accept loop
     -- let one stream that never sent them stop every stream after it.
