@@ -33,8 +33,8 @@ module Network.QPACK (
     defaultQDecoderConfig,
     QDecoder,
     newQDecoder,
-    newQDecoderWith,
-    newQDecoderGivingUp,
+    newQDecoderStoppable,
+    newQDecoderStoppableBySection,
     FieldSectionTooLarge (..),
     FieldSectionTooLargeForPeer (..),
 
@@ -516,12 +516,12 @@ defaultQDecoderConfig =
         }
 
 -- | Creating a new QPACK decoder.  A section blocked on the encoder stream
---   waits for as long as it takes: see 'newQDecoderWith'.
+--   waits for as long as it takes: see 'newQDecoderStoppable'.
 newQDecoder
     :: QDecoderConfig
     -> (EncodedDecoderInstruction -> IO ())
     -> IO (QDecoder, EncoderInstructionHandler)
-newQDecoder conf = newQDecoderWith conf retry
+newQDecoder conf = newQDecoderStoppable conf retry
 
 -- | Creating a new QPACK decoder whose blocked sections give up when the
 --   'STM' action throws: once the connection has ended, say, the entries
@@ -529,26 +529,26 @@ newQDecoder conf = newQDecoderWith conf retry
 --   ignored, and only an exception ends the wait.
 --
 --   @since 0.2.0
-newQDecoderWith
+newQDecoderStoppable
     :: QDecoderConfig
     -> STM ()
     -> (EncodedDecoderInstruction -> IO ())
     -> IO (QDecoder, EncoderInstructionHandler)
-newQDecoderWith conf giveUp sendDI = do
-    (dec, handler) <- newQDecoderGivingUp conf giveUp sendDI
+newQDecoderStoppable conf giveUp sendDI = do
+    (dec, handler) <- newQDecoderStoppableBySection conf giveUp sendDI
     return (dec retry, handler)
 
--- | 'newQDecoderWith' whose decoder also takes an 'STM' action of its own
+-- | 'newQDecoderStoppable' whose decoder also takes an 'STM' action of its own
 --   for each section, such as the give-up of the request it belongs to.
 --   Like the other, it ends the wait by throwing.
 --
 --   @since 0.2.0
-newQDecoderGivingUp
+newQDecoderStoppableBySection
     :: QDecoderConfig
     -> STM ()
     -> (EncodedDecoderInstruction -> IO ())
     -> IO (STM () -> QDecoder, EncoderInstructionHandler)
-newQDecoderGivingUp QDecoderConfig{..} giveUp sendDI = do
+newQDecoderStoppableBySection QDecoderConfig{..} giveUp sendDI = do
     dyntbl <-
         newDynamicTableForDecoding dcHuffmanBufferSize sendDI
     setMaxEntries dyntbl dcMaxTableCapacity
