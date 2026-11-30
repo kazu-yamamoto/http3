@@ -191,7 +191,7 @@ sendStreaming ctx strm tlrmkr0 strmbdy = do
     -- back waiting for more: nothing is ever left to flush.  The end of the
     -- body is the FIN after it, so 'outBodyPushFinal' marks nothing either;
     -- pushing after it, or after a cancel, is refused, as in http2.
-    alive terminated = readIORef terminated >>= mapM_ E.throwIO
+    alive terminated = readIORef terminated >>= maybe (return ()) E.throwIO
     -- The stream is reset, with H3_INTERNAL_ERROR for an exception and
     -- H3_REQUEST_CANCELLED otherwise, as HTTP/2 does with RST_STREAM.
     -- It did nothing, and the body cut short was ended with a FIN.

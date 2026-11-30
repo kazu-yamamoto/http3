@@ -13,6 +13,7 @@ module Network.HQ.Server (
     confQDecoderConfig,
     confPositionReadMaker,
     confTimeoutManager,
+    defaultConfig,
     allocSimpleConfig,
     freeSimpleConfig,
 
@@ -150,7 +151,9 @@ processRequest conf mysa peersa server strm
                             }
                 server req aux $ sendResponse conf strm
                 return True
-    | otherwise = return True -- fixme: should consume the data?
+    -- HQ has no other streams: one opened anyway is closed unread, which
+    -- tells the client STOP_SENDING.
+    | otherwise = return True
   where
     sid = QUIC.streamId strm
 
@@ -158,15 +161,17 @@ processRequest conf mysa peersa server strm
 recvHeader :: Stream -> SockAddr -> IO (Maybe TokenHeaderTable)
 recvHeader strm myaddr = do
     mpath <- recvRequestLine strm
-    forM mpath $ \path -> do
-        let auth = showSockAddrBS myaddr
-            vt =
-                (":path", path)
-                    : (":method", "GET")
-                    : (":scheme", "https")
-                    : (":authority", auth)
-                    : []
-        toTokenHeaderTable vt
+    case mpath of
+        Nothing -> return Nothing
+        Just path -> do
+            let auth = showSockAddrBS myaddr
+                vt =
+                    (":path", path)
+                        : (":method", "GET")
+                        : (":scheme", "https")
+                        : (":authority", auth)
+                        : []
+            Just <$> toTokenHeaderTable vt
 
 -- | The path of an HTTP/0.9 request line, "GET" and the path, ending in CRLF
 -- or LF, or at the end of the stream.
@@ -220,12 +225,14 @@ sendNext strm action = do
     -- Nothing this time is not the end: a builder fills nothing before a
     -- large chunk.  The body used to end here, and went out empty.
     when (len /= 0) $ QUIC.sendStream strm $ PS fp 0 len
-    forM_ mnext $ sendNext strm
+    case mnext of
+        Nothing -> return ()
+        Just next -> sendNext strm next
 
 sendStreaming :: Stream -> (OutBodyIface -> IO ()) -> IO ()
 sendStreaming strm strmbdy = do
     terminated <- newIORef Nothing
-    let alive = readIORef terminated >>= mapM_ E.throwIO
+    let alive = readIORef terminated >>= maybe (return ()) E.throwIO
     strmbdy
         OutBodyIface
             { outBodyUnmask = id

@@ -10,9 +10,7 @@ module Network.HTTP3.Context (
     isH3Client,
     accept,
     qpackEncode,
-    qpackDecode,
     qpackDecodeWith,
-    newStream,
     newStreamWith,
     recvGivingUp,
     closeStream,
@@ -310,11 +308,8 @@ recvOrStop Context{..} strm n =
 qpackEncode :: Context -> QEncoder
 qpackEncode Context{..} = ctxQEncoder
 
-qpackDecode :: Context -> QDecoder
-qpackDecode Context{..} = ctxQDecoder Control.Concurrent.STM.retry
-
--- | 'qpackDecode', giving up a blocked section when the 'STM' action
---   throws as well.
+-- | The QPACK decoder, giving up a blocked section when the 'STM' action
+--   throws, as well as when the connection ends.
 qpackDecodeWith :: Context -> STM () -> QDecoder
 qpackDecodeWith Context{..} = ctxQDecoder
 
@@ -350,11 +345,8 @@ unidirectional ctx@Context{..} strm = do
                 closeStream strm
             styp -> ctxUniSwitch styp (recvOrStop ctx strm)
 
-newStream :: Context -> IO Stream
-newStream Context{..} = stream ctxConnection
-
--- | 'newStream' which gives up once the 'STM' action succeeds, throwing
---   'StreamResetIsSent' with 'H3RequestCancelled'.
+-- | Opening a stream for a request, giving up once the 'STM' action
+--   succeeds by throwing 'RequestGivenUp'.
 newStreamWith :: Context -> STM () -> IO Stream
 newStreamWith Context{..} giveUp =
     streamWith ctxConnection giveUp
@@ -471,7 +463,9 @@ goAway ctx@Context{..} = do
                 lim <- maybe 0 (+ 4) <$> readTVar ctxLastRequest
                 writeTVar ctxGoAway $ Just lim
                 return $ Just lim
-    forM_ mlim $ sendGoAway ctx
+    case mlim of
+        Nothing -> return ()
+        Just lim -> sendGoAway ctx lim
 
 -- | The first of two GOAWAYs: the largest identifier, which stops the
 --   client sending requests and takes every one already on its way.
@@ -479,8 +473,7 @@ goAwayAll :: Context -> IO ()
 goAwayAll ctx = sendGoAway ctx $ 2 ^ (62 :: Int) - 4
 
 -- | Waiting for the connection's probe timeout, which is at least a round
---   trip.
--- | Waiting for a PTO, or until the context is stopping.
+--   trip, or until the context is stopping.
 waitPTO :: Context -> IO ()
 waitPTO ctx@Context{..} = do
     pto <- getPTO $ connLDCC ctxConnection

@@ -225,9 +225,11 @@ recvBody ctx sid src refI refH mcl refL = do
   where
     lim = getMaxFieldSectionSize ctx
     endOfBody = do
-        forM_ mcl $ \cl -> do
-            len <- readIORef refL
-            when (cl /= len) $ E.throwIO $ ContentLengthMismatch cl len
+        case mcl of
+            Nothing -> return ()
+            Just cl -> do
+                len <- readIORef refL
+                when (cl /= len) $ E.throwIO $ ContentLengthMismatch cl len
         return ("", True)
     chunk bs = do
         modifyIORef' refL (+ BS.length bs)
@@ -288,8 +290,9 @@ recvBody ctx sid src refI refH mcl refL = do
                     | typ == H3FrameHeaders -> do
                         writeIORef refI IInit
                         hdr <- qpackDecodeWith ctx (sourceGiveUp src) sid payload
-                        forM_ (connectionSpecificField hdr) $
-                            E.throwIO . ConnectionSpecificField
+                        case connectionSpecificField hdr of
+                            Nothing -> return ()
+                            Just name -> E.throwIO $ ConnectionSpecificField name
                         writeIORef refH $ Just hdr
                         pushbackSource src leftover
                         afterTrailers IInit

@@ -492,6 +492,9 @@ data QDecoderConfig = QDecoderConfig
     { dcMaxTableCapacity :: Size
     , dcHuffmanBufferSize :: Size -- for encoder insteruction handler
     , dcBlockedStreams :: Int
+    -- ^ How many streams may be blocked at once (SETTINGS_QPACK_BLOCKED_STREAMS).
+    --
+    -- @since 0.2.0
     , dcMaxFieldSectionSize :: Int
     }
     deriving (Show)

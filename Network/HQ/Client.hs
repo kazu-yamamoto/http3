@@ -20,6 +20,7 @@ module Network.HQ.Client (
     H3.confQDecoderConfig,
     H3.confPositionReadMaker,
     H3.confTimeoutManager,
+    H3.defaultConfig,
     H3.allocSimpleConfig,
     H3.freeSimpleConfig,
 
@@ -124,5 +125,7 @@ sendRequest conn (Request outobj) processResponse = translating Nothing $ do
     readB strm src = do
         r@(bs, _) <- readSource' src
         when (BS.null bs) $
-            QUIC.resetReceived strm >>= mapM_ (E.throwIO . StreamResetIsReceived)
+            QUIC.resetReceived strm >>= \mreset -> case mreset of
+                Nothing -> return ()
+                Just err -> E.throwIO $ StreamResetIsReceived err
         return r
