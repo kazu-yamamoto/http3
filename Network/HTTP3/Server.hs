@@ -54,13 +54,11 @@ module Network.HTTP3.Server (
     ServerIO (..),
 ) where
 
-import Control.Concurrent
 import Control.Concurrent.STM
 import qualified Control.Exception as E
 import qualified System.ThreadManager as T
 import qualified Control.Monad.STM as STM
 import Data.IORef
-import GHC.Conc.Sync
 import Network.HTTP.Semantics
 import qualified Network.HTTP.Semantics.Error as HE
 import Network.HTTP.Semantics.Server
@@ -100,7 +98,6 @@ runGracefully conn conf server shutdown = runServer (Just shutdown) conn conf se
 
 runServer :: Maybe (STM ()) -> Connection -> Config -> Server -> IO ()
 runServer mstop conn conf server = withContext conn conf (fromMaybe STM.retry mstop) (return ()) $ \ctx -> do
-    myThreadId >>= \t -> labelThread t "H3 server: run"
     let serve = readerServer ctx $ \strm -> do
             state <- newIORef NotStarted
             -- 'processRequest' handles its own exceptions; only asynchronous ones
@@ -206,7 +203,9 @@ runIOServer mstop conn conf action = withContext conn conf (fromMaybe STM.retry 
     -- (RFC 9204, section 4.4.2).  None was ever sent.
     srcs <- newTVarIO IntMap.empty
     let finish sid msrc = do
-            forM_ msrc $ cancelUnlessReadToEnd ctx sid
+            case msrc of
+                Nothing -> return ()
+                Just src -> cancelUnlessReadToEnd ctx sid src
             requestDone ctx sid
         sio =
             ServerIO
@@ -257,15 +256,17 @@ runIOServer mstop conn conf action = withContext conn conf (fromMaybe STM.retry 
     -- done with.  Left, they held the GOAWAY's drain until the idle timeout.
     let rejectLeft = do
             m <- atomically $ (Just <$> readTQueue reqq) `orElse` (Nothing <$ stoppingSTM ctx)
-            forM_ m $ \(strm, _) -> do
-                let sid = QUIC.streamId strm
-                QUIC.resetStream strm H3RequestRejected
-                msrc <- atomically $ do
-                    srcm <- readTVar srcs
-                    writeTVar srcs $ IntMap.delete sid srcm
-                    return $ IntMap.lookup sid srcm
-                finish sid msrc
-                rejectLeft
+            case m of
+                Nothing -> return ()
+                Just (strm, _) -> do
+                    let sid = QUIC.streamId strm
+                    QUIC.resetStream strm H3RequestRejected
+                    msrc <- atomically $ do
+                        srcm <- readTVar srcs
+                        writeTVar srcs $ IntMap.delete sid srcm
+                        return $ IntMap.lookup sid srcm
+                    finish sid msrc
+                    rejectLeft
     forkManaged ctx "H3 runIO rejecting what is left" $ do
         told <- atomically $ (True <$ appDone) `orElse` (False <$ stoppingSTM ctx)
         when told rejectLeft
@@ -286,7 +287,11 @@ endedEarly strm = do
 readerServer :: Context -> (Stream -> IO ()) -> IO ()
 readerServer ctx action = loop
   where
-    loop = accept ctx >>= mapM_ (\strm -> process strm >> loop)
+    loop = do
+        mstrm <- accept ctx
+        case mstrm of
+            Nothing -> return ()
+            Just strm -> process strm >> loop
     process strm
         | QUIC.isClientInitiatedUnidirectional sid =
             forkManaged ctx "H3 server: unidirectional handler" $

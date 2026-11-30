@@ -150,7 +150,11 @@ instance E.Exception ClientGivenUp
 readerClient :: Context -> IO ()
 readerClient ctx = loop
   where
-    loop = accept ctx >>= mapM_ (\strm -> process strm >> loop)
+    loop = do
+        mstrm <- accept ctx
+        case mstrm of
+            Nothing -> return ()
+            Just strm -> process strm >> loop
     process strm
         | QUIC.isClientInitiatedUnidirectional sid = return () -- error
         | QUIC.isClientInitiatedBidirectional sid = return ()
@@ -266,7 +270,9 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
                         -- Reset before answering: the code goes to the application,
                         -- which may retry H3_REQUEST_REJECTED (RFC 9114, 4.1.1).
                         mreset <- QUIC.resetReceived strm
-                        forM_ mreset $ E.throwIO . StreamResetIsReceived
+                        case mreset of
+                            Nothing -> return ()
+                            Just err -> E.throwIO $ StreamResetIsReceived err
                         -- Ended with no response: malformed, a stream error only.
                         QUIC.resetStream strm H3MessageError
                         E.throwIO $ StreamResetIsSent H3MessageError
@@ -310,7 +316,7 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
         status = getFieldValue tokenStatus valtbl
     method = snd <$> find ((== ":method") . fst) hdr
     -- Done with the stream: the response has been processed, or waiting for
-    -- it was given up -- 'timeout', say.  A request sent in full has had its
+    -- it was given up -- at a deadline, say.  A request sent in full has had its
     -- FIN, and closing the stream only tidies up.  One that has not is cut
     -- short, and is reset (H3_REQUEST_CANCELLED).  'closeStream' used to be
     -- called either way, and it ends the sending part with a FIN: the server
