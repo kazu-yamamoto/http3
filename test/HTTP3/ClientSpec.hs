@@ -76,6 +76,23 @@ spec =
                             return (g, e)
                 r `shouldBe` Just (Left (), Just ())
                 timeout 1000000 (takeMVar reset) `shouldReturn` Just (Just C.H3RequestCancelled)
+        it "stops a sender blocked in the request body once given up" $
+            -- The sender, blocked in the caller's body, never touched the
+            -- stream again, and was left until the connection ended.
+            E.bracket (setupWith silent) teardown $ \_ -> do
+                r <- timeout 3000000 $ QUICC.run testClientConfig $ \conn ->
+                    E.bracket C.allocSimpleConfig C.freeSimpleConfig $ \conf ->
+                        C.run conn testH3ClientConfig conf $ \sendRequest _aux -> do
+                            senderEnded <- newEmptyMVar
+                            giveUp <- deadline 200000
+                            let body _push _flush =
+                                    forever (threadDelay 1000000)
+                                        `E.finally` putMVar senderEnded ()
+                                req = C.requestStreaming methodPost "/" [] body
+                            g <- C.sendRequestWith sendRequest req (\_ -> return ()) giveUp
+                            e <- timeout 1000000 $ takeMVar senderEnded
+                            return (g, e)
+                r `shouldBe` Just (Left (), Just ())
         it "acknowledges a section with no credit, not holding up the request" $
             -- The Section Acknowledgement waited for credit on the decoder
             -- stream, and the request with it, past its give-up.
