@@ -332,7 +332,9 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
             else do
                 join $ readIORef stopSender
                 QUIC.resetStream strm H3RequestCancelled
-    giveUp = outObjGiveUp outobj
+    -- And once the client is being stopped ('runWith' giving up): it was
+    -- left waiting here for the whole 'appGrace', and then killed.
+    giveUp = outObjGiveUp outobj `orElse` appEndingSTM ctx
     hdr = outObjHeaders outobj
     isIPv6 = isJust (readMaybe auth :: Maybe IPv6)
     auth'

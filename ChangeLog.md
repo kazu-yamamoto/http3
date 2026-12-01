@@ -110,6 +110,8 @@ killed.
   [#117](https://github.com/kazu-yamamoto/http3/pull/117)
 * runIO: throw from sioReadRequest once the connection is over
   [#118](https://github.com/kazu-yamamoto/http3/pull/118)
+* Keep the QPACK encoder stream whole, give up requests on client stop, and exit 1 on a second Ctrl-C on Windows
+  [#119](https://github.com/kazu-yamamoto/http3/pull/119)
 
 ## 0.1.12
 

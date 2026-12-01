@@ -137,18 +137,21 @@ data Answer = Waiting | Answered | Rejected deriving (Eq)
 --
 -- Setting the connection up gives up on the given 'STM' action, and the
 -- given 'IO' action is the result then.
-withContext :: Connection -> Config -> STM () -> IO a -> (Context -> IO a) -> IO a
+withContext
+    :: Connection -> Config -> STM () -> IO a -> (Context -> IO a) -> IO a
 withContext conn conf opening givenUp action =
-    E.try (newContext conn conf opening) >>= either (\SetupGivenUp -> givenUp) (withContext' action)
+    E.try (newContext conn conf opening)
+        >>= either (\SetupGivenUp -> givenUp) (withContext' action)
 
 -- | The decoder stream's writer is forked here, not while the context is
 --   made: a setup failing after it would leave it with nobody to stop it.
-withContext' :: (Context -> IO a) -> (Context, IO ()) -> IO a
-withContext' action (ctx, writerD) = do
+withContext' :: (Context -> IO a) -> (Context, IO (), IO ()) -> IO a
+withContext' action (ctx, writerE, writerD) = do
     let lib = ctxThreadManager ctx
         app = ctxAppThreadManager ctx
         waitFor mgr _ = void $ T.waitUntilAllGoneFor mgr stopTimeout
-        forkWriter =
+        forkWriter = do
+            T.forkManaged lib "H3 encoder stream" $ endingOnConnectionError writerE
             T.forkManaged lib "H3 decoder stream" $ endingOnConnectionError writerD
     T.stopGracefullyAfter
         lib
@@ -183,7 +186,7 @@ maxControlFrameSize :: Int
 maxControlFrameSize = 65536
 
 -- | A context, and the writer of our decoder stream, to be forked.
-newContext :: Connection -> Config -> STM () -> IO (Context, IO ())
+newContext :: Connection -> Config -> STM () -> IO (Context, IO (), IO ())
 newContext conn conf opening = do
     -- RFC 9114 Sec 5.2: a normal end is closed with H3_NO_ERROR, and the
     -- peer's is taken as one.
@@ -191,7 +194,7 @@ newContext conn conf opening = do
     ctxThreadManager <- T.newThreadManager
     -- Our writes on the critical streams give up once we are stopping,
     -- as a peer granting no credit would hold them for good.
-    (sendEI, sendDI, ctxSendControl, writerD) <-
+    (sendEI, sendDI, ctxSendControl, writerE, writerD) <-
         setupUnidirectional conn conf (T.waitStoppingSTM ctxThreadManager) opening
     (ctxQEncoder, handleDI, dyntblE) <- newQEncoder (confQEncoderConfig conf) sendEI
     -- newQDecoder passes dyntbl for decoder to handleEI internally
@@ -237,7 +240,7 @@ newContext conn conf opening = do
     ctxLastRequest <- newTVarIO Nothing
     ctxInFlight <- newTVarIO IntSet.empty
     let ctxConnection = conn
-    return (Context{..}, writerD)
+    return (Context{..}, writerE, writerD)
   where
     ignoreSync :: E.SomeException -> IO ()
     ignoreSync se

@@ -48,6 +48,7 @@ setupUnidirectional
         , EncodedDecoderInstruction -> IO ()
         , [H3Frame] -> IO ()
         , IO ()
+        , IO ()
         )
 setupUnidirectional conn conf@H3.Config{..} stopping opening = do
     let dc = confQDecoderConfig
@@ -90,26 +91,42 @@ setupUnidirectional conn conf@H3.Config{..} stopping opening = do
                         return True
             -- The peer makes us acknowledge but grants no credit to say so.
             unless queued $ connectionError conn H3ExcessiveLoad
-        writerD = do
-            mbss <- atomically $ (Just <$> waitQueued) `orElse` (Nothing <$ stopping)
-            case mbss of
-                Nothing -> return ()
-                Just bss -> do
-                    critical (giving sD) bss
-                    atomically $ modifyTVar' pendingD (subtract (sum (map BS.length bss)))
-                    writerD
-        waitQueued = do
-            bss <- flushTQueue qD
-            when (null bss) retry
-            return bss
+    -- So are our encoder instructions: a request's sender killed while
+    -- writing them cut the encoder stream, and the peer's table went out
+    -- of step with ours.  Queued, they are waited on only to bound them.
+    qE <- newTQueueIO
+    pendingE <- newTVarIO 0
+    let sendEI bs = do
+            atomically $ do
+                modifyTVar' pendingE (+ BS.length bs)
+                writeTQueue qE bs
+            atomically $
+                (readTVar pendingE >>= check . (<= maxPendingEncoderInstructions))
+                    `orElse` stopping
+                    `orElse` waitFinishedSTM conn
     return
-        ( critical $ giving sE . (: [])
+        ( sendEI
         , sendDI
         , critical $ giving sC . encodeH3Frames
-        , writerD
+        , writer qE pendingE sE
+        , writer qD pendingD sD
         )
   where
-    giving s bss = sendStreamManyWith s bss stopping >>= either (\_ -> E.throwIO Stopping) return
+    -- One thread writes a stream's instructions, so none is split by another.
+    writer q pending s = do
+        mbss <- atomically $ (Just <$> waitQueued q) `orElse` (Nothing <$ stopping)
+        case mbss of
+            Nothing -> return ()
+            Just bss -> do
+                critical (giving s) bss
+                atomically $ modifyTVar' pending (subtract (sum (map BS.length bss)))
+                writer q pending s
+    waitQueued q = do
+        bss <- flushTQueue q
+        when (null bss) retry
+        return bss
+    giving s bss =
+        sendStreamManyWith s bss stopping >>= either (\_ -> E.throwIO Stopping) return
     -- The sending part of one of our QPACK streams is closed only when the
     -- peer asked for that with STOP_SENDING, which it must not do (RFC
     -- 9204, section 4.2; RFC 9114, section 6.2.1): the closure of a
@@ -137,6 +154,11 @@ connectionError conn aerr = do
 -- | The most of our decoder instructions waiting for the peer's credit.
 maxPendingDecoderInstructions :: Int
 maxPendingDecoderInstructions = 65536
+
+-- | The most of our encoder instructions waiting for the peer's credit
+--   before an encoding waits too.
+maxPendingEncoderInstructions :: Int
+maxPendingEncoderInstructions = 65536
 
 -- | The last GOAWAY and MAX_PUSH_ID the peer sent on its control stream,
 --   and what to do with a GOAWAY.
