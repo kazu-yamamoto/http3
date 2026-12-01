@@ -161,6 +161,10 @@ defaultQEncoderConfig =
         }
 
 -- | Creating a new QPACK encoder.
+--
+--   The function sending encoder instructions is called with asynchronous
+--   exceptions masked.  It should queue them rather than wait for the peer:
+--   a thread can be stopped only where it waits.
 newQEncoder
     :: QEncoderConfig
     -> (EncodedEncoderInstruction -> IO ())
@@ -176,30 +180,34 @@ newQEncoder QEncoderConfig{..} sendEI = do
     -- waited for flow control.
     pending <- newIORef []
     sendLock <- newMVar ()
+    -- Masked, the instructions taken are handed over whole.
     let enqueue bs = atomicModifyIORef' pending $ \bss -> (bs : bss, ())
         flush = do
             none <- null <$> readIORef pending
-            unless none $ withMVar sendLock $ \_ -> do
+            unless none $ E.mask_ $ withMVar sendLock $ \_ -> do
                 bss <- atomicModifyIORef' pending $ \bss -> ([], reverse bss)
                 unless (null bss) $ sendEI $ BS.concat bss
     dyntbl <- newDynamicTableForEncoding enqueue
     lock <- newMVar ()
+    -- Masked: a thread killed between an insertion and its section would
+    -- leave the table and the blocked streams counted wrongly for good.
     let enc sid ts =
-            qpackEncoder
-                gcbuf1
-                bufsiz1
-                gcbuf2
-                bufsiz2
-                ecUseHuffman
-                dyntbl
-                lock
-                sid
-                ts
-                <* flush
+            E.mask_ $
+                qpackEncoder
+                    gcbuf1
+                    bufsiz1
+                    gcbuf2
+                    bufsiz2
+                    ecUseHuffman
+                    dyntbl
+                    lock
+                    sid
+                    ts
+                    <* flush
         handler = decoderInstructionHandler dyntbl lock
         ctl =
             TableOperation
-                { setCapacity = \n -> (<* flush) $ withMVar lock $ \_ -> do
+                { setCapacity = \n -> E.mask_ $ (<* flush) $ withMVar lock $ \_ -> do
                     -- "n" is decoder-proposed size via settings.
                     -- It, not the capacity chosen below, determines
                     -- MaxEntries.
