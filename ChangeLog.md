@@ -114,6 +114,8 @@ killed.
   [#119](https://github.com/kazu-yamamoto/http3/pull/119)
 * Take the STM action last in newQDecoderStoppable and newQDecoderStoppableBySection
   [#120](https://github.com/kazu-yamamoto/http3/pull/120)
+* Say that both QPACK stream writers are forked in withContext'
+  [#121](https://github.com/kazu-yamamoto/http3/pull/121)
 
 ## 0.1.12
 
