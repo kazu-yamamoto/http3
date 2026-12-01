@@ -116,7 +116,7 @@ sendRequest conn (Request outobj) processResponse = translating Nothing $ do
         QUIC.sendStreamManyWith strm [requestLine] giveUp >>= givenUp
         QUIC.shutdownStreamWith strm giveUp >>= givenUp
         writeIORef sent True
-        src <- newSourceReading strm $ recvGivingUp giveUp strm 1024
+        src <- newSourceReading strm $ recvGivingUp strm 1024 giveUp
         refH <- newIORef Nothing
         vt <- toTokenHeaderTable []
         let rsp = Response $ InpObj vt Nothing (readB strm src) refH

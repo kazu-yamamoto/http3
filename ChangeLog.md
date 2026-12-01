@@ -112,6 +112,8 @@ killed.
   [#118](https://github.com/kazu-yamamoto/http3/pull/118)
 * Keep the QPACK encoder stream whole, give up requests on client stop, and exit 1 on a second Ctrl-C on Windows
   [#119](https://github.com/kazu-yamamoto/http3/pull/119)
+* Take the STM action last in newQDecoderStoppable and newQDecoderStoppableBySection
+  [#120](https://github.com/kazu-yamamoto/http3/pull/120)
 
 ## 0.1.12
 

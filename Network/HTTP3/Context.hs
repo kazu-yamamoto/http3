@@ -205,7 +205,7 @@ newContext conn conf opening = do
             (T.waitStoppingSTM ctxThreadManager >> throwSTM Stopping)
                 `orElse` waitFinishedSTM conn
     (ctxQDecoder, handleEI) <-
-        newQDecoderStoppableBySection (confQDecoderConfig conf) giveUp sendDI
+        newQDecoderStoppableBySection (confQDecoderConfig conf) sendDI giveUp
     let ctxMaxFieldSectionSize = dcMaxFieldSectionSize $ confQDecoderConfig conf
     ctxPeerGoAway <- newTVarIO Nothing
     ctxRequests <- newTVarIO IntMap.empty
@@ -376,8 +376,8 @@ newStreamWith Context{..} giveUp =
         >>= either (\_ -> E.throwIO RequestGivenUp) return
 
 -- | 'recvStream' for a client request, which gives up as 'newStreamWith'.
-recvGivingUp :: STM () -> Stream -> Int -> IO ByteString
-recvGivingUp giveUp strm n =
+recvGivingUp :: Stream -> Int -> STM () -> IO ByteString
+recvGivingUp strm n giveUp =
     recvStreamWith strm n giveUp >>= either (\_ -> E.throwIO RequestGivenUp) return
 
 pReadMaker :: Context -> PositionReadMaker
