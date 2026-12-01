@@ -143,8 +143,9 @@ withContext conn conf opening givenUp action =
     E.try (newContext conn conf opening)
         >>= either (\SetupGivenUp -> givenUp) (withContext' action)
 
--- | The decoder stream's writer is forked here, not while the context is
---   made: a setup failing after it would leave it with nobody to stop it.
+-- | The encoder and decoder streams' writers are forked here, not while the
+--   context is made: a setup failing after them would leave them with
+--   nobody to stop them.
 withContext' :: (Context -> IO a) -> (Context, IO (), IO ()) -> IO a
 withContext' action (ctx, writerE, writerD) = do
     let lib = ctxThreadManager ctx
@@ -185,7 +186,8 @@ appGrace = 1000000
 maxControlFrameSize :: Int
 maxControlFrameSize = 65536
 
--- | A context, and the writer of our decoder stream, to be forked.
+-- | A context, and the writers of our encoder and decoder streams, to be
+--   forked.
 newContext :: Connection -> Config -> STM () -> IO (Context, IO (), IO ())
 newContext conn conf opening = do
     -- RFC 9114 Sec 5.2: a normal end is closed with H3_NO_ERROR, and the
