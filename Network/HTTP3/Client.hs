@@ -254,7 +254,7 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
                             QUIC.resetStream strm H3RequestCancelled
             writeIORef stopSender $ killThread $ T.managedThreadId sender
             let recv n = do
-                    bs <- recvGivingUp giveUp strm n
+                    bs <- recvGivingUp strm n giveUp
                     mfailed <- if C8.null bs then readIORef failed else return Nothing
                     -- The connection's end as an HTTP error, as elsewhere.
                     let failure se = fromMaybe (HE.BadThingHappen se) $ toHTTPError Nothing se

@@ -532,7 +532,7 @@ newQDecoder
     :: QDecoderConfig
     -> (EncodedDecoderInstruction -> IO ())
     -> IO (QDecoder, EncoderInstructionHandler)
-newQDecoder conf = newQDecoderStoppable conf retry
+newQDecoder conf sendDI = newQDecoderStoppable conf sendDI retry
 
 -- | Creating a new QPACK decoder whose blocked sections give up when the
 --   'STM' action throws: once the connection has ended, say, the entries
@@ -542,11 +542,11 @@ newQDecoder conf = newQDecoderStoppable conf retry
 --   @since 0.2.0
 newQDecoderStoppable
     :: QDecoderConfig
-    -> STM ()
     -> (EncodedDecoderInstruction -> IO ())
+    -> STM ()
     -> IO (QDecoder, EncoderInstructionHandler)
-newQDecoderStoppable conf giveUp sendDI = do
-    (dec, handler) <- newQDecoderStoppableBySection conf giveUp sendDI
+newQDecoderStoppable conf sendDI giveUp = do
+    (dec, handler) <- newQDecoderStoppableBySection conf sendDI giveUp
     return (dec retry, handler)
 
 -- | 'newQDecoderStoppable' whose decoder also takes an 'STM' action of its own
@@ -556,10 +556,10 @@ newQDecoderStoppable conf giveUp sendDI = do
 --   @since 0.2.0
 newQDecoderStoppableBySection
     :: QDecoderConfig
-    -> STM ()
     -> (EncodedDecoderInstruction -> IO ())
+    -> STM ()
     -> IO (STM () -> QDecoder, EncoderInstructionHandler)
-newQDecoderStoppableBySection QDecoderConfig{..} giveUp sendDI = do
+newQDecoderStoppableBySection QDecoderConfig{..} sendDI giveUp = do
     dyntbl <-
         newDynamicTableForDecoding dcHuffmanBufferSize sendDI
     setMaxEntries dyntbl dcMaxTableCapacity

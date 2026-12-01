@@ -209,7 +209,7 @@ spec = do
             stop <- newTVarIO False
             let giveUp = readTVar stop >>= check >> throwSTM GivenUp
             (dec, _) <-
-                newQDecoderStoppable defaultQDecoderConfig{dcBlockedStreams = 1} giveUp (\_ -> return ())
+                newQDecoderStoppable defaultQDecoderConfig{dcBlockedStreams = 1} (\_ -> return ()) giveUp
             let blk = BS.pack [0x02, 0x00, 0x80]
             withAsync (dec 0 blk) $ \a -> do
                 threadDelay 100000
@@ -228,7 +228,7 @@ spec = do
             -- one never fires here, and the wait used to go on past it.
             stop <- newTVarIO False
             (dec, _) <-
-                newQDecoderStoppableBySection defaultQDecoderConfig{dcBlockedStreams = 1} retry (\_ -> return ())
+                newQDecoderStoppableBySection defaultQDecoderConfig{dcBlockedStreams = 1} (\_ -> return ()) retry
             let giveUp = readTVar stop >>= check >> throwSTM GivenUp
                 blk = BS.pack [0x02, 0x00, 0x80]
             withAsync (dec giveUp 0 blk) $ \a -> do
