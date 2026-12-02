@@ -141,12 +141,12 @@ executable h3-client
     ghc-options:        -Wall -threaded -rtsopts
     build-depends:
         base >=4.9 && <5,
-        async,
         bytestring,
         http-types,
         http3,
         quic,
         stm,
+        time-manager,
         tls >=2.3.0 && <2.8,
         unix-time
 

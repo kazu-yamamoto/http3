@@ -116,6 +116,8 @@ killed.
   [#120](https://github.com/kazu-yamamoto/http3/pull/120)
 * Say that both QPACK stream writers are forked in withContext'
   [#121](https://github.com/kazu-yamamoto/http3/pull/121)
+* Drop async from h3-client
+  [#122](https://github.com/kazu-yamamoto/http3/pull/122)
 
 ## 0.1.12
 

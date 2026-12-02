@@ -10,16 +10,16 @@ module ClientX (
 ) where
 
 import Control.Concurrent
-import Control.Concurrent.Async
 import Control.Concurrent.STM
 import qualified Control.Exception as E
 import Control.Monad
 import Data.ByteString (ByteString)
 import qualified Data.ByteString.Char8 as C8
 import Network.HTTP.Types
-import Network.QUIC
+import Network.QUIC hiding (retry)
 import System.IO
 import System.IO.Error (isEOFError)
+import qualified System.ThreadManager as T
 
 import qualified Network.HQ.Client as HQ
 import Network.HTTP3.Client (
@@ -68,9 +68,19 @@ client conn misc n0 paths sendRequest aux
         return ()
     | otherwise = go
   where
-    go =
-        foldr1 concurrently_ $
-            map (client' misc n0 sendRequest) paths
+    go = runAll $ map (client' misc n0 sendRequest) paths
+
+-- | Running the actions in threads of their own, until all are done or
+--   one throws: the others are then killed, and its exception thrown.
+runAll :: [IO ()] -> IO ()
+runAll ios = T.withThreadManager 1000000 $ \mgr -> do
+    ms <- mapM (T.forkManagedResult mgr "client") ios
+    let failed m = T.waitManagedSTM m >>= either return (const retry)
+        anyFailed = foldr (orElse . failed) retry ms
+    r <- atomically $ (Just <$> anyFailed) `orElse` (Nothing <$ mapM_ T.waitManagedSTM ms)
+    case r of
+        Nothing -> return ()
+        Just e -> E.throwIO e
 
 client' :: Misc -> Int -> SendRequest -> Path -> IO ()
 client' Misc{..} n0 sendRequest path = loop n0
