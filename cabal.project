@@ -1,1 +1,24 @@
-packages: .
+packages: . ../quic ../qmux/qmux ../qmux/qmux-socket ../qmux/qmux-tls
+-- http2 with the give-up of a client request is not released yet.
+source-repository-package
+  type: git
+  location: https://github.com/kazu-yamamoto/http2.git
+  tag: 9c43a6b4067df1a7612cdbf7c081c9814df3fb34
+-- time-manager 0.5.3 is not released yet.
+source-repository-package
+  type: git
+  location: https://github.com/kazu-yamamoto/wai.git
+  tag: 8e4aeec0c331390a4cac32e9932a691c27467133
+  subdir: time-manager
+-- network 4.0 is not released yet.
+source-repository-package
+  type: git
+  location: https://github.com/haskell/network.git
+  tag: 772ee6a7fe6af66215cd7331dd2116cd37f9936f
+  post-checkout-command: autoreconf -i
+-- tls 2.7 is not released yet.
+source-repository-package
+  type: git
+  location: https://github.com/haskell-tls/hs-tls.git
+  tag: b11c82758a7ef644936c5f1dd1bd8df67a569db2
+  subdir: tls tls-session-manager
