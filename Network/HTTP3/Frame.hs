@@ -166,7 +166,7 @@ toLen w0 bs = BS.foldl (\n w -> n * 256 + fromIntegral w) (fromIntegral w0) bs
 -- | Read one variable-length integer from a byte source.
 --
 -- The source is asked for a byte at a time and answers with an empty string at
--- end of input, which is 'recvStream'\'s contract.  'Nothing' means the input
+-- end of input, which is 'Network.QUIC.recvStream'\'s contract.  'Nothing' means the input
 -- ended before a whole integer arrived.
 --
 -- A unidirectional stream announces its type this way (RFC 9114, section 6.2),
