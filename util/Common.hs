@@ -67,10 +67,10 @@ getLogger (Just file) = do
     lock <- newMVar ()
     return $ \msg -> withMVar lock $ \_ -> appendFile file (msg ++ "\n")
 
--- | HTTP/3 over QMux must not use "h3" (draft-ietf-quic-qmux-02 Sec 8.1),
---   and no token is assigned yet.
+-- | HTTP/3 over QMux must not use "h3" (draft-ietf-quic-qmux-02 Sec 8.1).
+--   During the drafts, the identifier names the QMux draft version.
 qmuxALPN :: ByteString
-qmuxALPN = "h3-qmux"
+qmuxALPN = "h3-qmux-02"
 
 makeProtos :: Version -> (ByteString, ByteString)
 makeProtos Version1 = ("h3", "hq-interop")
