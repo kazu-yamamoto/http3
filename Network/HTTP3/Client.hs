@@ -70,7 +70,7 @@ import qualified Network.HPACK as HPACK
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal
 import qualified Network.HTTP.Semantics.Error as HE
-import Network.QUIC (Connection)
+import Network.QMux (HasSession (..), ping)
 import qualified Network.QUIC as QUIC
 import qualified Network.QUIC.Internal as QUIC
 import qualified System.ThreadManager as T
@@ -103,7 +103,7 @@ defaultClientConfig =
         }
 
 -- | Running an HTTP\/3 client.
-run :: Connection -> ClientConfig -> Config -> Client a -> IO a
+run :: HasSession c => c -> ClientConfig -> Config -> Client a -> IO a
 run conn cconf conf client = runRaising conn cconf conf client retry
 
 -- | 'run', giving up once the 'STM' action succeeds: the connection is
@@ -114,7 +114,8 @@ run conn cconf conf client = runRaising conn cconf conf client retry
 --
 -- @since 0.2.0
 runWith
-    :: Connection -> ClientConfig -> Config -> Client a -> STM g -> IO (Either g a)
+    :: HasSession c
+    => c -> ClientConfig -> Config -> Client a -> STM g -> IO (Either g a)
 runWith conn cconf conf client giveUp = do
     r <- E.try $ runRaising conn cconf conf client $ void giveUp
     case r of
@@ -127,8 +128,9 @@ runWith conn cconf conf client giveUp = do
                 mg <- atomically $ (Just <$> giveUp) `orElse` return Nothing
                 maybe (E.throwIO e) (return . Left) mg
 
-runRaising :: Connection -> ClientConfig -> Config -> Client a -> STM () -> IO a
-runRaising conn ClientConfig{..} conf client giveUp = untranslating $ withContext conn conf giveUp (E.throwIO ClientGivenUp) $ \ctx -> do
+runRaising
+    :: HasSession c => c -> ClientConfig -> Config -> Client a -> STM () -> IO a
+runRaising conn ClientConfig{..} conf client giveUp = untranslating $ withContext (toSession conn) conf giveUp (E.throwIO ClientGivenUp) $ \ctx -> do
     forkManaged ctx "H3 client: readerClient" $ readerClient ctx
     -- Given up on, the client is stopped, as http2 does; returning, this
     -- ends the connection as any client returning does.  The client is
@@ -143,7 +145,7 @@ runRaising conn ClientConfig{..} conf client giveUp = untranslating $ withContex
     aux =
         defaultAux
             { auxPossibleClientStreams = fromIntegral <$> QUIC.possibleMyStreams conn
-            , auxSendPing = QUIC.sendFrames conn QUIC.RTT1Level [QUIC.Ping]
+            , auxSendPing = ping conn
             }
 
 -- | What 'runRaising' throws once it has given up, for 'runWith'.
