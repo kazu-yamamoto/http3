@@ -1,5 +1,9 @@
--- quic on its local branch qmux.
-packages: . ../quic
+packages: .
+-- quic on qmux is not released yet (branch qmux).
+source-repository-package
+  type: git
+  location: https://github.com/kazu-yamamoto/quic.git
+  tag: 482f0abd5181378af357af471beeef4ef8cd5c3c
 -- qmux is not released yet.
 source-repository-package
   type: git
