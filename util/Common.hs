@@ -4,6 +4,7 @@ module Common (
     getGroups,
     getLogger,
     makeProtos,
+    qmuxALPN,
     Opt,
     numArg,
     positiveArg,
@@ -65,6 +66,11 @@ getLogger Nothing = return defaultKeyLogger
 getLogger (Just file) = do
     lock <- newMVar ()
     return $ \msg -> withMVar lock $ \_ -> appendFile file (msg ++ "\n")
+
+-- | HTTP/3 over QMux must not use "h3" (draft-ietf-quic-qmux-02 Sec 8.1),
+--   and no token is assigned yet.
+qmuxALPN :: ByteString
+qmuxALPN = "h3-qmux"
 
 makeProtos :: Version -> (ByteString, ByteString)
 makeProtos Version1 = ("h3", "hq-interop")
