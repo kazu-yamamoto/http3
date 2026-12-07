@@ -13,6 +13,7 @@ import qualified Data.ByteString.Char8 as C8
 import Data.UnixTime
 import Foreign.C.Types
 import qualified Network.HTTP3.Client as H3
+import qualified Network.QMux.TLS.Client as QC
 import Network.TLS.QUIC
 import System.Console.GetOpt
 import System.Environment
@@ -44,6 +45,7 @@ data Options = Options
     , optPacketSize :: Maybe Int
     , optNumOfReqs :: Int
     , optTimeout :: Int
+    , optQMux :: Bool
     }
     deriving (Show)
 
@@ -67,6 +69,7 @@ defaultOptions =
         , optPacketSize = Nothing
         , optNumOfReqs = 1
         , optTimeout = 30
+        , optQMux = False
         }
 
 usage :: String
@@ -174,6 +177,11 @@ options =
         ["timeout"]
         (ReqArg (numArg "timeout" $ \n o -> o{optTimeout = n}) "<sec>")
         "give up a connection after this (0: never, default: 30; not with -i)"
+    , Option
+        ['x']
+        ["qmux"]
+        (NoArg (\o -> Right o{optQMux = True}))
+        "HTTP/3 over QMux on TLS over TCP (not with QUIC's options)"
     ]
 
 showUsageAndExit :: String -> IO a
@@ -252,7 +260,26 @@ main = reportingIOErrors $ do
                 }
     interrupted <- newTVarIO False
     onInterrupt $ atomically $ writeTVar interrupted True
-    runClient (givingUp opts interrupted) cc opts misc paths
+    if optQMux
+        then do
+            when optInteractive $ showUsageAndExit "-x cannot be used with -i\n"
+            runQMux (givingUp opts interrupted) opts host port misc paths
+        else runClient (givingUp opts interrupted) cc opts misc paths
+
+-- | HTTP/3 over QMux: TLS over TCP, with ALPN 'qmuxALPN'.
+runQMux
+    :: IO (STM GivenUp) -> Options -> String -> String -> Misc -> [H3.Path] -> IO ()
+runQMux giveUp Options{..} host port misc paths = do
+    g <- giveUp
+    let cc =
+            QC.defaultClientConfig
+                { QC.ccServerName = host
+                , QC.ccPortName = port
+                , QC.ccALPN = [qmuxALPN]
+                , QC.ccValidate = optValidate
+                }
+    r <- QC.run cc $ \conn -> clientQMux optNumOfReqs misc paths conn g
+    either exitGivenUp return r
 
 runClient
     :: IO (STM GivenUp) -> ClientConfig -> Options -> Misc -> [H3.Path] -> IO ()
@@ -423,14 +450,15 @@ runOrGiveUp giveUp cc client = do
             cc
             (\conn -> atomically (writeTVar started True) >> client g conn)
             handshaking
-    case join r of
-        Right x -> return x
-        Left TimedOut -> do
-            putStrLn "Gave up: timeout"
-            exitWith $ ExitFailure 124
-        Left Interrupted -> do
-            putStrLn "Gave up: interrupted"
-            exitWith $ ExitFailure 130
+    either exitGivenUp return $ join r
+
+exitGivenUp :: GivenUp -> IO a
+exitGivenUp TimedOut = do
+    putStrLn "Gave up: timeout"
+    exitWith $ ExitFailure 124
+exitGivenUp Interrupted = do
+    putStrLn "Gave up: interrupted"
+    exitWith $ ExitFailure 130
 
 printThroughput :: UnixTime -> UnixTime -> ConnectionStats -> IO ()
 printThroughput t1 t2 st =

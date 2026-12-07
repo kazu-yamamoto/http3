@@ -5,12 +5,18 @@
 
 module Main where
 
+import Control.Concurrent
+import Control.Concurrent.STM
 import qualified Control.Exception as E
 import Control.Monad
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as BS
 import qualified Data.List as L
-import Network.TLS (Credentials (..), credentialLoadX509)
+import qualified Network.QMux as QMux
+import qualified Network.QMux.TLS as QMux
+import qualified Network.QMux.TLS.Server as QS
+import Network.Socket (PortNumber)
+import Network.TLS (Credential, Credentials (..), credentialLoadX509)
 import qualified Network.TLS.SessionManager as SM
 import System.Console.GetOpt
 import System.Environment (getArgs)
@@ -34,6 +40,7 @@ data Options = Options
     , optRetry :: Bool
     , optIdleTimeout :: Int
     , optGrace :: Int
+    , optQMux :: Bool
     }
     deriving (Show)
 
@@ -49,6 +56,7 @@ defaultOptions =
         , optRetry = False
         , optIdleTimeout = 30
         , optGrace = 30
+        , optQMux = False
         }
 
 options :: [OptDescr (Opt Options)]
@@ -98,6 +106,11 @@ options =
         ["grace"]
         (ReqArg (numArg "grace" $ \n o -> o{optGrace = n}) "<sec>")
         "grace to drain when stopped (0: close at once, default: 30)"
+    , Option
+        ['x']
+        ["qmux"]
+        (NoArg (\o -> Right o{optQMux = True}))
+        "also serve HTTP/3 over QMux on TLS over TCP, on the same port"
     ]
 
 usage :: String
@@ -126,12 +139,13 @@ main :: IO ()
 main = reportingIOErrors $ do
     hSetBuffering stdout NoBuffering
     args <- getArgs
-    (Options{..}, ips) <- serverOpts args
+    (opts@Options{..}, ips) <- serverOpts args
     when (length ips < 2) $ showUsageAndExit "cannot recognize <addr> and <port>\n"
     aps <- case (,) <$> mapM readMaybe (init ips) <*> readMaybe (last ips) of
         Nothing -> showUsageAndExit "cannot parse <addr> or <port>\n"
         Just (addrs, port) -> return $ (,port) <$> addrs
     smgr <- SM.newSessionManager SM.defaultConfig
+    stopping <- newTVarIO False
     let loadCred =
             credentialLoadX509 optCertFile optKeyFile
                 `E.catch` \e -> return $ Left $ show (e :: E.IOException)
@@ -164,8 +178,18 @@ main = reportingIOErrors $ do
                 , -- H3_NO_ERROR, for what is still open once the drain is over.
                   scCloseReason = (ApplicationProtocolError 0x100, "server is closing")
                 , scShutdownGrace = secondsToMicro optGrace
-                , scInstallShutdownHandler = onInterrupt
+                , scInstallShutdownHandler = \stopQUIC ->
+                    onInterrupt $ stopQUIC >> atomically (writeTVar stopping True)
                 }
+    qmuxDone <- newEmptyMVar
+    if optQMux
+        then void $ forkIO $ do
+            r <- E.try $ serveQMux opts aps cred (readTVar stopping >>= check)
+            case r of
+                Left e -> putStrLn $ "QMux: " ++ show (e :: E.SomeException)
+                Right () -> return ()
+            putMVar qmuxDone ()
+        else putMVar qmuxDone ()
     -- Once stopped, HTTP/3 connections are told GOAWAY, HQ ones take no
     -- more requests, and both answer what they have taken, for the grace
     -- at most.  Then it returns: a normal end.
@@ -175,3 +199,31 @@ main = reportingIOErrors $ do
                 Just proto | "hq" `BS.isPrefixOf` proto -> serverHQ
                 _ -> serverH3
         server (waitServerStoppingSTM conn) conn
+    takeMVar qmuxDone
+
+-- | HTTP/3 over QMux on TLS over TCP, on the addresses and port of QUIC,
+--   until the 'STM' action fires.
+serveQMux
+    :: Show a => Options -> [(a, PortNumber)] -> Credential -> STM () -> IO ()
+serveQMux Options{..} aps cred shutdown = QS.run sc shutdown $ \conn ->
+    serverH3 (QMux.waitServerStoppingSTM conn) conn
+  where
+    tp0 = QMux.defaultTransportParameters
+    sc =
+        QS.defaultServerConfig
+            { QS.scAddresses = [(show a, show p) | (a, p) <- aps]
+            , QS.scCredentials = Credentials [cred]
+            , QS.scALPN = \protos ->
+                return $ if qmuxALPN `elem` protos then Just qmuxALPN else Nothing
+            , QS.scConfig =
+                QMux.defaultConfig
+                    { QMux.confParameters =
+                        tp0
+                            { QMux.tpMaxIdleTimeout =
+                                QMux.Milliseconds $ fromIntegral optIdleTimeout * 1000
+                            , -- Room for unidirectional streams, as for QUIC.
+                              QMux.tpLimits = (QMux.tpLimits tp0){QMux.limMaxStreamsUni = 10}
+                            }
+                    }
+            , QS.scStopGrace = secondsToMicro optGrace
+            }

@@ -4,6 +4,7 @@ module Common (
     getGroups,
     getLogger,
     makeProtos,
+    qmuxALPN,
     Opt,
     numArg,
     parseOpts,
@@ -57,6 +58,11 @@ split c s = case break (c ==) s of
 getLogger :: Maybe FilePath -> (String -> IO ())
 getLogger Nothing = defaultKeyLogger
 getLogger (Just file) = \msg -> appendFile file (msg ++ "\n")
+
+-- | HTTP/3 over QMux must not use "h3" (draft-ietf-quic-qmux-02 Sec 8.1),
+--   and no token is assigned yet.
+qmuxALPN :: ByteString
+qmuxALPN = "h3-qmux"
 
 makeProtos :: Version -> (ByteString, ByteString)
 makeProtos Version1 = ("h3", "hq-interop")
