@@ -7,6 +7,7 @@ module ClientX (
     Cli,
     clientHQ,
     clientH3,
+    clientQMux,
 ) where
 
 import Control.Concurrent
@@ -30,6 +31,7 @@ import Network.HTTP3.Client (
     SendRequest,
  )
 import qualified Network.HTTP3.Client as H3
+import Network.QMux (HasSession)
 import qualified Network.QUIC.Internal as QUIC
 
 data Misc = Misc
@@ -60,6 +62,16 @@ clientX n0 runWith misc@Misc{..} paths conn giveUp = E.bracket H3.allocSimpleCon
         H3.defaultClientConfig
             { authority = miscAuthority
             }
+
+-- | HTTP/3 over QMux, without the console, which is quic's.
+clientQMux
+    :: HasSession c => Int -> Misc -> [Path] -> c -> STM g -> IO (Either g ())
+clientQMux n0 misc paths conn giveUp = E.bracket H3.allocSimpleConfig H3.freeSimpleConfig $ \conf ->
+    H3.runWith conn cliconf conf cli giveUp
+  where
+    cliconf = H3.defaultClientConfig{authority = miscAuthority misc}
+    cli :: Client ()
+    cli sendRequest _ = runAll $ map (client' misc n0 sendRequest) paths
 
 client :: Connection -> Misc -> Int -> [Path] -> Client ()
 client conn misc n0 paths sendRequest aux

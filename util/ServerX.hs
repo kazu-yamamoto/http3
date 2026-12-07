@@ -23,18 +23,17 @@ import Network.HTTP.Types
 import Network.HTTP2.Server hiding (run)
 import qualified Network.HTTP3.Server as H3
 
-import Network.QUIC
+import Network.QMux (HasSession)
 
 -- | Taking no request once the 'STM' action fires.
-serverHQ :: STM () -> Connection -> IO ()
+serverHQ :: HasSession c => STM () -> c -> IO ()
 serverHQ stop = serverX $ \conn conf svr -> HQ.runGracefully conn conf svr stop
 
--- | Going away (GOAWAY) once the 'STM' action fires.
-serverH3 :: STM () -> Connection -> IO ()
+-- | Going away (GOAWAY) once the 'STM' action fires: over QUIC or QMux.
+serverH3 :: HasSession c => STM () -> c -> IO ()
 serverH3 stop = serverX $ \conn conf svr -> H3.runGracefully conn conf svr stop
 
-serverX
-    :: (Connection -> H3.Config -> H3.Server -> IO ()) -> Connection -> IO ()
+serverX :: (c -> H3.Config -> H3.Server -> IO ()) -> c -> IO ()
 serverX run conn = E.bracket H3.allocSimpleConfig H3.freeSimpleConfig $ \conf ->
     run conn conf server
 
