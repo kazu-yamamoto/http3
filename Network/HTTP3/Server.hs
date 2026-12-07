@@ -64,7 +64,8 @@ import qualified Network.HTTP.Semantics.Error as HE
 import Network.HTTP.Semantics.Server
 import Network.HTTP.Semantics.Server.Internal
 import Network.HTTP2.Server.Internal (ServerIO (..))
-import Network.QUIC (Connection, ConnectionInfo (..), Stream, getConnectionInfo)
+import Network.QMux (HasSession (..), getSockAddrs)
+import Network.QUIC (Stream)
 import qualified Network.QUIC as QUIC
 import qualified Network.QUIC.Types.Int64Map as IntMap
 import qualified System.ThreadManager as T
@@ -79,7 +80,7 @@ import Network.QPACK
 import Network.QPACK.Internal
 
 -- | Running an HTTP\/3 server.
-run :: Connection -> Config -> Server -> IO ()
+run :: HasSession c => c -> Config -> Server -> IO ()
 run = runServer Nothing
 
 -- | Like 'run', but the connection goes away once the 'STM' action
@@ -93,11 +94,11 @@ run = runServer Nothing
 --   Otherwise, the caller bounds it, closing the connection itself.
 --
 --   @since 0.2.0
-runGracefully :: Connection -> Config -> Server -> STM () -> IO ()
+runGracefully :: HasSession c => c -> Config -> Server -> STM () -> IO ()
 runGracefully conn conf server shutdown = runServer (Just shutdown) conn conf server
 
-runServer :: Maybe (STM ()) -> Connection -> Config -> Server -> IO ()
-runServer mstop conn conf server = withContext conn conf (fromMaybe STM.retry mstop) (return ()) $ \ctx -> do
+runServer :: HasSession c => Maybe (STM ()) -> c -> Config -> Server -> IO ()
+runServer mstop conn conf server = withContext (toSession conn) conf (fromMaybe STM.retry mstop) (return ()) $ \ctx -> do
     let serve = readerServer ctx $ \strm -> do
             state <- newIORef NotStarted
             -- 'processRequest' handles its own exceptions; only asynchronous ones
@@ -180,7 +181,7 @@ serveGoingAway ctx serve told = do
 -- | Serving with the application's own loop, which takes the requests
 --   with 'sioReadRequest'.  That throws an 'HE.HTTPError' once the
 --   connection is over, and the application is killed a second later.
-runIO :: Connection -> Config -> (ServerIO Stream -> IO (IO ())) -> IO ()
+runIO :: HasSession c => c -> Config -> (ServerIO Stream -> IO (IO ())) -> IO ()
 runIO = runIOServer Nothing
 
 -- | Like 'runIO', but the connection goes away once the 'STM' action
@@ -188,17 +189,19 @@ runIO = runIOServer Nothing
 --
 --   @since 0.2.0
 runIOGracefully
-    :: Connection -> Config -> (ServerIO Stream -> IO (IO ())) -> STM () -> IO ()
+    :: HasSession c
+    => c -> Config -> (ServerIO Stream -> IO (IO ())) -> STM () -> IO ()
 runIOGracefully conn conf action shutdown = runIOServer (Just shutdown) conn conf action
 
 runIOServer
-    :: Maybe (STM ())
-    -> Connection
+    :: HasSession c
+    => Maybe (STM ())
+    -> c
     -> Config
     -> (ServerIO Stream -> IO (IO ()))
     -> IO ()
-runIOServer mstop conn conf action = withContext conn conf (fromMaybe STM.retry mstop) (return ()) $ \ctx -> do
-    info <- getConnectionInfo conn
+runIOServer mstop conn conf action = withContext (toSession conn) conf (fromMaybe STM.retry mstop) (return ()) $ \ctx -> do
+    (mysa, peersa) <- getSockAddrs conn
     reqq <- newTQueueIO
     done <- newTVarIO False
     -- The bodies of the requests handed over, as 'run' keeps each in its
@@ -212,8 +215,8 @@ runIOServer mstop conn conf action = withContext conn conf (fromMaybe STM.retry 
             requestDone ctx sid
         sio =
             ServerIO
-                { sioMySockAddr = localSockAddr info
-                , sioPeerSockAddr = remoteSockAddr info
+                { sioMySockAddr = mysa
+                , sioPeerSockAddr = peersa
                 , -- Throwing once the connection or the server is over, as
                   -- over HTTP/2, rather than waiting to be killed.
                   sioReadRequest = translating Nothing $ atomically $ do

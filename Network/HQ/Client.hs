@@ -52,7 +52,7 @@ import Network.HPACK
 import Network.HTTP.Semantics
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal
-import Network.QUIC (Connection)
+import Network.QMux (HasSession, ping)
 import qualified Network.QUIC as QUIC
 import qualified Network.QUIC.Internal as QUIC
 import qualified System.ThreadManager as T
@@ -67,13 +67,13 @@ import Network.HTTP3.Error (
 import Network.HTTP3.Recv (newSourceReading, readSource')
 
 -- | Running an HQ client.
-run :: Connection -> H3.ClientConfig -> H3.Config -> Client a -> IO a
+run :: HasSession c => c -> H3.ClientConfig -> H3.Config -> Client a -> IO a
 run conn _ _ client = client (sendRequest conn) aux
   where
     aux =
         defaultAux
             { auxPossibleClientStreams = fromIntegral <$> QUIC.possibleMyStreams conn
-            , auxSendPing = QUIC.sendFrames conn QUIC.RTT1Level [QUIC.Ping]
+            , auxSendPing = ping conn
             }
 
 -- | 'run', giving up once the 'STM' action succeeds: the client is
@@ -82,18 +82,14 @@ run conn _ _ client = client (sendRequest conn) aux
 --
 -- @since 0.2.0
 runWith
-    :: Connection
-    -> H3.ClientConfig
-    -> H3.Config
-    -> Client a
-    -> STM g
-    -> IO (Either g a)
+    :: HasSession c
+    => c -> H3.ClientConfig -> H3.Config -> Client a -> STM g -> IO (Either g a)
 runWith conn cconf conf client giveUp = T.withThreadManager 5000000 $ \mgr -> do
     a <- T.forkManagedResult mgr "HQ client" $ run conn cconf conf client
     r <- atomically $ (Right <$> T.waitManagedSTM a) `orElse` (Left <$> giveUp)
     either (return . Left) (either E.throwIO (return . Right)) r
 
-sendRequest :: Connection -> Request -> (Response -> IO a) -> IO a
+sendRequest :: HasSession c => c -> Request -> (Response -> IO a) -> IO a
 sendRequest conn (Request outobj) processResponse = translating Nothing $ do
     -- HTTP/0.9 has GET and a path, and nothing else.  A request without a
     -- path failed in 'fromJust', and one of another method was sent as GET.

@@ -16,8 +16,8 @@ import qualified Data.ByteString as BS
 import Data.IORef
 import Data.IntSet (IntSet)
 import qualified Data.IntSet as IntSet
-import Network.QUIC hiding (retry)
-import Network.QUIC.Internal (isServer)
+import Network.QMux (Session, abortConnection, sessionIsClient)
+import Network.QUIC hiding (abortConnection, keepAlive, retry)
 
 import Imports
 import qualified Network.HTTP3.Config as H3
@@ -37,7 +37,7 @@ mkType :: H3StreamType -> ByteString
 mkType = BS.singleton . fromIntegral . fromH3StreamType
 
 setupUnidirectional
-    :: Connection
+    :: Session
     -> H3.Config
     -> STM ()
     -- ^ What the writes on the critical streams give up on
@@ -146,7 +146,7 @@ setupUnidirectional conn conf@H3.Config{..} stopping opening = do
 --
 -- 'abortConnection' only throws to the connection's main thread, so code
 -- after it went on running in this one: a frame refused was then handled.
-connectionError :: Connection -> ApplicationProtocolError -> IO a
+connectionError :: Session -> ApplicationProtocolError -> IO a
 connectionError conn aerr = do
     abortConnection conn aerr ""
     E.throwIO $ ApplicationProtocolErrorIsSent aerr ""
@@ -173,7 +173,7 @@ newControlState hook = ControlState <$> newIORef Nothing <*> newIORef Nothing <*
 
 -- DynamicTable for Encoder
 controlStream
-    :: Connection
+    :: Session
     -> Int
     -> TableOperation
     -> ControlState
@@ -238,7 +238,7 @@ controlStream conn lim tblop cst ref recv = loop0
     singleInt payload = case parseQInt QInit payload of
         QDone i "" -> return i
         _ -> connectionError conn H3FrameError
-    server = isServer conn
+    server = not $ sessionIsClient conn
     -- Section 7.2.3: a push ID beyond what is allowed is H3_ID_ERROR.  A
     -- client allows none, since ours sends no MAX_PUSH_ID; a server, those
     -- up to the client's MAX_PUSH_ID.
@@ -263,7 +263,7 @@ controlStream conn lim tblop cst ref recv = loop0
         when (maybe False (i <) prev) $ connectionError conn H3IdError
         writeIORef (lastMaxPushId cst) (Just i)
 
-checkSettings :: Connection -> TableOperation -> ByteString -> IO ()
+checkSettings :: Session -> TableOperation -> ByteString -> IO ()
 checkSettings conn tblop payload = do
     mh3settings <- decodeH3Settings payload
     case mh3settings of

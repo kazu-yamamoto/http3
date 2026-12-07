@@ -51,7 +51,8 @@ import Network.HTTP.Semantics.IO
 import Network.HTTP.Semantics.Server
 import Network.HTTP.Semantics.Server.Internal
 
-import Network.QUIC (Connection, Stream)
+import Network.QMux (HasSession, getSockAddrs)
+import Network.QUIC (Stream)
 import qualified Network.QUIC as QUIC
 import Network.SockAddr (showSockAddrBS)
 import Network.Socket (SockAddr)
@@ -66,7 +67,7 @@ import Network.HTTP3.Recv (newSource, readSource')
 import Network.HTTP3.Send (closeSentinel)
 
 -- | Running an HQ server.
-run :: Connection -> Config -> Server -> IO ()
+run :: HasSession c => c -> Config -> Server -> IO ()
 run = runServer retry
 
 -- | Like 'run', but once the 'STM' action @shutdown@ fires, no request is
@@ -75,14 +76,12 @@ run = runServer retry
 --   The wait is bounded as for HTTP\/3's @runGracefully@.
 --
 --   @since 0.2.0
-runGracefully :: Connection -> Config -> Server -> STM () -> IO ()
+runGracefully :: HasSession c => c -> Config -> Server -> STM () -> IO ()
 runGracefully conn conf server shutdown = runServer shutdown conn conf server
 
-runServer :: STM () -> Connection -> Config -> Server -> IO ()
+runServer :: HasSession c => STM () -> c -> Config -> Server -> IO ()
 runServer shutdown conn conf server = do
-    info <- QUIC.getConnectionInfo conn
-    let mysa = QUIC.localSockAddr info
-        peersa = QUIC.remoteSockAddr info
+    (mysa, peersa) <- getSockAddrs conn
     mgr <- TM.newThreadManager
     -- The handlers are stopped once the connection is gone, as with HTTP/3.
     -- They were plain threads, left running after it.

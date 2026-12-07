@@ -700,7 +700,7 @@ connectionTrailer (Just _) = return $ H3.NextTrailersMaker connectionTrailer
 -- for room that will not come, saying so in the 'IORef'.
 openAnother :: IORef Bool -> BS.ByteString -> Stream -> IO ()
 openAnother opened bs strm = do
-    mstrm <- timeout 100000 $ unidirectionalStream $ streamConnection strm
+    mstrm <- timeout 100000 $ unidirectionalStream $ streamSession strm
     forM_ mstrm $ \strm' -> do
         sendStream strm' bs
         writeIORef opened True

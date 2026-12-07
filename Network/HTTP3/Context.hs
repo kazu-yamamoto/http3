@@ -56,13 +56,17 @@ import Network.ByteOrder (withWriteBuffer)
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal (RequestGivenUp (..))
 import qualified Network.HTTP.Semantics.Error as HE
-import Network.QUIC
+import Network.QMux (
+    Session,
+    getSockAddrs,
+    keepAlive,
+    probeTimeout,
+    sessionIsClient,
+    setNormalClose,
+ )
+import Network.QUIC hiding (keepAlive, setNormalClose)
 import Network.QUIC.Internal (
-    connLDCC,
     encodeInt',
-    getPTO,
-    isClient,
-    isServer,
     toDelay,
  )
 import Network.QUIC.Types.Int64Map (Int64Map)
@@ -81,7 +85,7 @@ import Network.QPACK
 import Network.QPACK.Internal
 
 data Context = Context
-    { ctxConnection :: Connection
+    { ctxSession :: Session
     , ctxQEncoder :: QEncoder
     , ctxQDecoder :: STM () -> QDecoder
     , ctxUniSwitch :: H3StreamType -> InstructionHandler
@@ -138,7 +142,7 @@ data Answer = Waiting | Answered | Rejected deriving (Eq)
 -- Setting the connection up gives up on the given 'STM' action, and the
 -- given 'IO' action is the result then.
 withContext
-    :: Connection -> Config -> STM () -> IO a -> (Context -> IO a) -> IO a
+    :: Session -> Config -> STM () -> IO a -> (Context -> IO a) -> IO a
 withContext conn conf opening givenUp action =
     E.try (newContext conn conf opening)
         >>= either (\SetupGivenUp -> givenUp) (withContext' action)
@@ -188,7 +192,7 @@ maxControlFrameSize = 65536
 
 -- | A context, and the writers of our encoder and decoder streams, to be
 --   forked.
-newContext :: Connection -> Config -> STM () -> IO (Context, IO (), IO ())
+newContext :: Session -> Config -> STM () -> IO (Context, IO (), IO ())
 newContext conn conf opening = do
     -- RFC 9114 Sec 5.2: a normal end is closed with H3_NO_ERROR, and the
     -- peer's is taken as one.
@@ -212,20 +216,18 @@ newContext conn conf opening = do
     ctxPeerGoAway <- newTVarIO Nothing
     ctxRequests <- newTVarIO IntMap.empty
     let onGoaway
-            | isClient conn = rejectAbove ctxPeerGoAway ctxRequests . fromIntegral
+            | sessionIsClient conn = rejectAbove ctxPeerGoAway ctxRequests . fromIntegral
             | otherwise = \_ -> return ()
     cst <- newControlState onGoaway
     ctl <- controlStream conn maxControlFrameSize dyntblE cst <$> newIORef IInit
     let ctxPeerMaxFieldSectionSize = getHeaderSize dyntblE
     seen <- newIORef []
-    info <- getConnectionInfo conn
+    (ctxMySockAddr, ctxPeerSockAddr) <- getSockAddrs conn
     let handleDI' recv = handleDI recv `E.catch` abortWith QpackDecoderStreamError
         handleEI' recv = handleEI recv `E.catch` abortWith QpackEncoderStreamError
         ctxUniSwitch = switch conn seen ctl handleEI' handleDI'
         ctxPReadMaker = confPositionReadMaker conf
         ctxHooks = confHooks conf
-        ctxMySockAddr = localSockAddr info
-        ctxPeerSockAddr = remoteSockAddr info
     let ctxCancelStream sid
             -- RFC 9204, section 4.4.2: "A decoder with a maximum dynamic table
             -- capacity equal to zero MAY omit sending Stream Cancellations",
@@ -241,7 +243,7 @@ newContext conn conf opening = do
     ctxGoAway <- newTVarIO Nothing
     ctxLastRequest <- newTVarIO Nothing
     ctxInFlight <- newTVarIO IntSet.empty
-    let ctxConnection = conn
+    let ctxSession = conn
     return (Context{..}, writerE, writerD)
   where
     ignoreSync :: E.SomeException -> IO ()
@@ -271,7 +273,7 @@ isAsyncException e =
 -- closing itself; the QPACK ones are library code that simply returns when
 -- the stream ends.
 switch
-    :: Connection
+    :: Session
     -> IORef [H3StreamType]
     -- ^ The critical streams the peer has opened so far
     -> InstructionHandler
@@ -290,7 +292,7 @@ switch conn seen ctl handleEI handleDI styp = case styp of
     -- H3_ID_ERROR when no MAX_PUSH_ID frame has been sent", which this client
     -- never does.
     H3PushStreams
-        | isServer conn -> \_ -> connectionError conn H3StreamCreationError
+        | not (sessionIsClient conn) -> \_ -> connectionError conn H3StreamCreationError
         | otherwise -> \_ -> connectionError conn H3IdError
     -- 'unidirectional' does not get here with an unknown type.
     H3StreamTypeUnknown _ -> \_ -> return ()
@@ -306,10 +308,10 @@ switch conn seen ctl handleEI handleDI styp = case styp of
         connectionError conn H3ClosedCriticalStream
 
 isH3Server :: Context -> Bool
-isH3Server Context{..} = isServer ctxConnection
+isH3Server Context{..} = not $ sessionIsClient ctxSession
 
 isH3Client :: Context -> Bool
-isH3Client Context{..} = isClient ctxConnection
+isH3Client Context{..} = sessionIsClient ctxSession
 
 -- | The next stream the peer opens, or 'Nothing' once we are stopping or
 --   the connection has ended normally, as by the peer's H3_NO_ERROR.  A
@@ -317,7 +319,7 @@ isH3Client Context{..} = isClient ctxConnection
 accept :: Context -> IO (Maybe Stream)
 accept Context{..} =
     ( either (const Nothing) Just
-        <$> acceptStreamWith ctxConnection (T.waitStoppingSTM ctxThreadManager)
+        <$> acceptStreamWith ctxSession (T.waitStoppingSTM ctxThreadManager)
     )
         `E.catch` \e -> case e of
             ConnectionIsClosed _ -> return Nothing
@@ -374,7 +376,7 @@ unidirectional ctx@Context{..} strm = do
 --   succeeds by throwing 'RequestGivenUp'.
 newStreamWith :: Context -> STM () -> IO Stream
 newStreamWith Context{..} giveUp =
-    streamWith ctxConnection giveUp
+    streamWith ctxSession giveUp
         >>= either (\_ -> E.throwIO RequestGivenUp) return
 
 -- | 'recvStream' for a client request, which gives up as 'newStreamWith'.
@@ -399,7 +401,7 @@ forkApp Context{..} label =
 -- | Keeping the connection alive while an application runs, for as long
 --   as the peer answers ('QUIC.keepAlive').
 keepingAlive :: Context -> IO a -> IO a
-keepingAlive Context{..} = keepAlive ctxConnection
+keepingAlive Context{..} = keepAlive ctxSession
 
 -- | 'forkApp' with a cleanup.  The cleanup may meet the connection's end
 --   too, by touching a stream of the connection gone.
@@ -440,7 +442,7 @@ endingOnConnectionError io =
 -- | Closing the connection with this error, and stopping here: see
 -- 'connectionError'.
 abort :: Context -> ApplicationProtocolError -> IO a
-abort ctx = connectionError (ctxConnection ctx)
+abort ctx = connectionError (ctxSession ctx)
 
 getHooks :: Context -> Hooks
 getHooks = ctxHooks
@@ -501,7 +503,7 @@ goAwayAll ctx = sendGoAway ctx $ 2 ^ (62 :: Int) - 4
 --   trip, or until the context is stopping.
 waitPTO :: Context -> IO ()
 waitPTO ctx@Context{..} = do
-    pto <- getPTO $ connLDCC ctxConnection
+    pto <- probeTimeout ctxSession
     expired <- registerDelay $ toDelay pto
     atomically $ (readTVar expired >>= check) `orElse` stoppingSTM ctx
 
