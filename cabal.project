@@ -8,7 +8,7 @@ source-repository-package
 source-repository-package
   type: git
   location: https://github.com/kazu-yamamoto/qmux.git
-  tag: 5392a04c1b105f97e9c5e7e1797b2a90c209c1fd
+  tag: 2e73b443b8abe2c5ee8ffae99475160732bcd43d
   subdir: qmux qmux-socket qmux-tls
 -- http2 with the give-up of a client request is not released yet.
 source-repository-package
