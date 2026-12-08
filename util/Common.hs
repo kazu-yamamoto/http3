@@ -4,7 +4,7 @@ module Common (
     getGroups,
     getLogger,
     makeProtos,
-    qmuxALPN,
+    qmuxProtos,
     Opt,
     numArg,
     parseOpts,
@@ -59,10 +59,10 @@ getLogger :: Maybe FilePath -> (String -> IO ())
 getLogger Nothing = defaultKeyLogger
 getLogger (Just file) = \msg -> appendFile file (msg ++ "\n")
 
--- | HTTP/3 over QMux must not use "h3" (draft-ietf-quic-qmux-02 Sec 8.1).
---   During the drafts, the identifier names the QMux draft version.
-qmuxALPN :: ByteString
-qmuxALPN = "h3-qmux-02"
+-- | HTTP/3 and HQ over QMux: "h3qx-01" (draft-kazuho-httpbis-http3-over-qmux-00)
+--   and "hqx-01", as other implementations such as dwnx use.
+qmuxProtos :: (ByteString, ByteString)
+qmuxProtos = ("h3qx-01", "hqx-01")
 
 makeProtos :: Version -> (ByteString, ByteString)
 makeProtos Version1 = ("h3", "hq-interop")

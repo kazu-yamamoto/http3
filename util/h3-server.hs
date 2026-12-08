@@ -16,7 +16,12 @@ import qualified Network.QMux as QMux
 import qualified Network.QMux.TLS as QMux
 import qualified Network.QMux.TLS.Server as QS
 import Network.Socket (PortNumber)
-import Network.TLS (Credential, Credentials (..), credentialLoadX509)
+import Network.TLS (
+    Credential,
+    Credentials (..),
+    SessionManager,
+    credentialLoadX509,
+ )
 import qualified Network.TLS.SessionManager as SM
 import System.Console.GetOpt
 import System.Environment (getArgs)
@@ -184,7 +189,8 @@ main = reportingIOErrors $ do
     qmuxDone <- newEmptyMVar
     if optQMux
         then void $ forkIO $ do
-            r <- E.try $ serveQMux opts aps cred (readTVar stopping >>= check)
+            qsmgr <- SM.newSessionManager SM.defaultConfig
+            r <- E.try $ serveQMux opts aps cred qsmgr (readTVar stopping >>= check)
             case r of
                 Left e -> putStrLn $ "QMux: " ++ show (e :: E.SomeException)
                 Right () -> return ()
@@ -201,20 +207,30 @@ main = reportingIOErrors $ do
         server (waitServerStoppingSTM conn) conn
     takeMVar qmuxDone
 
--- | HTTP/3 over QMux on TLS over TCP, on the addresses and port of QUIC,
---   until the 'STM' action fires.
+-- | HTTP/3 or HQ over QMux on TLS over TCP, on the addresses and port of
+--   QUIC, until the 'STM' action fires.
 serveQMux
-    :: Show a => Options -> [(a, PortNumber)] -> Credential -> STM () -> IO ()
-serveQMux Options{..} aps cred shutdown = QS.run sc shutdown $ \conn ->
-    serverH3 (QMux.waitServerStoppingSTM conn) conn
+    :: Show a
+    => Options -> [(a, PortNumber)] -> Credential -> SessionManager -> STM () -> IO ()
+serveQMux Options{..} aps cred smgr shutdown = QS.run sc shutdown $ \conn -> do
+    let server
+            | QMux.alpn conn == hqX = serverHQ
+            | otherwise = serverH3
+    server (QMux.waitServerStoppingSTM conn) conn
   where
+    (h3X, hqX) = qmuxProtos
+    -- The first of the client's that we speak.
+    choose protos = case filter (`elem` [h3X, hqX]) protos of
+        proto : _ -> Just proto
+        [] -> Nothing
     tp0 = QMux.defaultTransportParameters
     sc =
         QS.defaultServerConfig
             { QS.scAddresses = [(show a, show p) | (a, p) <- aps]
             , QS.scCredentials = Credentials [cred]
-            , QS.scALPN = \protos ->
-                return $ if qmuxALPN `elem` protos then Just qmuxALPN else Nothing
+            , QS.scALPN = return . choose
+            , QS.scSessionManager = smgr
+            , QS.scUse0RTT = True
             , QS.scConfig =
                 QMux.defaultConfig
                     { QMux.confParameters =

@@ -13,6 +13,7 @@ import qualified Data.ByteString.Char8 as C8
 import Data.UnixTime
 import Foreign.C.Types
 import qualified Network.HTTP3.Client as H3
+import qualified Network.QMux.TLS as QMux
 import qualified Network.QMux.TLS.Client as QC
 import Network.TLS.QUIC
 import System.Console.GetOpt
@@ -266,20 +267,51 @@ main = reportingIOErrors $ do
             runQMux (givingUp opts interrupted) opts host port misc paths
         else runClient (givingUp opts interrupted) cc opts misc paths
 
--- | HTTP/3 over QMux: TLS over TCP, with ALPN 'qmuxALPN'.
+-- | HTTP/3 or HQ over QMux: TLS over TCP, with ALPN 'qmuxProtos'.  With
+--   -R or -Z, a second connection resumes the first.
 runQMux
     :: IO (STM GivenUp) -> Options -> String -> String -> Misc -> [H3.Path] -> IO ()
 runQMux giveUp Options{..} host port misc paths = do
-    g <- giveUp
-    let cc =
-            QC.defaultClientConfig
-                { QC.ccServerName = host
-                , QC.ccPortName = port
-                , QC.ccALPN = [qmuxALPN]
-                , QC.ccValidate = optValidate
-                }
-    r <- QC.run cc $ \conn -> clientQMux optNumOfReqs misc paths conn g
-    either exitGivenUp return r
+    (_, ri) <- connect cc0
+    if
+        | optResumption ->
+            again "(R) TLS resumption" (QC.isResumptionPossible ri) PreSharedKey $
+                cc0{QC.ccResumption = ri}
+        | opt0RTT ->
+            again "(Z) 0-RTT" (QC.is0RTTPossible ri) RTT0 $
+                cc0{QC.ccResumption = ri, QC.ccUse0RTT = True}
+        | otherwise -> return ()
+  where
+    (h3X, hqX) = qmuxProtos
+    cc0 =
+        QC.defaultClientConfig
+            { QC.ccServerName = host
+            , QC.ccPortName = port
+            , QC.ccALPN = if optHQ then [hqX, h3X] else [h3X, hqX]
+            , QC.ccValidate = optValidate
+            }
+    connect cc = do
+        g <- giveUp
+        r <- QC.run cc $ \conn -> do
+            e <- clientQMux (QMux.alpn conn == hqX) optNumOfReqs misc paths conn g
+            case e of
+                Left why -> return $ Left why
+                Right () ->
+                    fmap Right $
+                        (,) <$> QMux.getHandshakeMode conn <*> QC.getResumptionInfo conn
+        either exitGivenUp return r
+    again name possible want cc = do
+        ok <-
+            if possible
+                then do
+                    threadDelay 100000
+                    miscDebug misc "<<<< next connection >>>>"
+                    (mode, _) <- connect cc
+                    return $ mode == Just want
+                else return False
+        if ok
+            then putStrLn ("Result: " ++ name ++ " ... OK") >> exitSuccess
+            else putStrLn ("Result: " ++ name ++ " ... NG") >> exitFailure
 
 runClient
     :: IO (STM GivenUp) -> ClientConfig -> Options -> Misc -> [H3.Path] -> IO ()
