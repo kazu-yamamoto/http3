@@ -3,12 +3,12 @@ packages: .
 source-repository-package
   type: git
   location: https://github.com/kazu-yamamoto/quic.git
-  tag: 482f0abd5181378af357af471beeef4ef8cd5c3c
+  tag: 5a003758e5b64048f09cc1c0c6408b28a08773ce
 -- qmux is not released yet.
 source-repository-package
   type: git
   location: https://github.com/kazu-yamamoto/qmux.git
-  tag: 2e73b443b8abe2c5ee8ffae99475160732bcd43d
+  tag: f51651a8ac4ef7d6b6659cd92e9e0e531c0f36c9
   subdir: qmux qmux-socket qmux-tls
 -- http2 with the give-up of a client request is not released yet.
 source-repository-package
