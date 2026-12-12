@@ -209,14 +209,19 @@ spec = do
             stop <- newTVarIO False
             let giveUp = readTVar stop >>= check >> throwSTM GivenUp
             (dec, _) <-
-                newQDecoderStoppable defaultQDecoderConfig{dcBlockedStreams = 1} (\_ -> return ()) giveUp
+                newQDecoderStoppable
+                    defaultQDecoderConfig{dcBlockedStreams = 1}
+                    (\_ -> return ())
+                    giveUp
             let blk = BS.pack [0x02, 0x00, 0x80]
             withAsync (dec 0 blk) $ \a -> do
                 threadDelay 100000
                 poll a >>= (`shouldSatisfy` isNothing)
                 atomically $ writeTVar stop True
                 r <- timeout 1000000 $ waitCatch a
-                fmap (either (show . (E.fromException :: E.SomeException -> Maybe GivenUp)) (const "")) r
+                fmap
+                    (either (show . (E.fromException :: E.SomeException -> Maybe GivenUp)) (const ""))
+                    r
                     `shouldBe` Just (show $ Just GivenUp)
             -- Counted no more: the next blocked section is not refused, and
             -- gives up as well.
@@ -228,7 +233,10 @@ spec = do
             -- one never fires here, and the wait used to go on past it.
             stop <- newTVarIO False
             (dec, _) <-
-                newQDecoderStoppableBySection defaultQDecoderConfig{dcBlockedStreams = 1} (\_ -> return ()) retry
+                newQDecoderStoppableBySection
+                    defaultQDecoderConfig{dcBlockedStreams = 1}
+                    (\_ -> return ())
+                    retry
             let giveUp = readTVar stop >>= check >> throwSTM GivenUp
                 blk = BS.pack [0x02, 0x00, 0x80]
             withAsync (dec giveUp 0 blk) $ \a -> do
@@ -236,7 +244,9 @@ spec = do
                 poll a >>= (`shouldSatisfy` isNothing)
                 atomically $ writeTVar stop True
                 r <- timeout 1000000 $ waitCatch a
-                fmap (either (show . (E.fromException :: E.SomeException -> Maybe GivenUp)) (const "")) r
+                fmap
+                    (either (show . (E.fromException :: E.SomeException -> Maybe GivenUp)) (const ""))
+                    r
                     `shouldBe` Just (show $ Just GivenUp)
 
         it "evicts an entry nothing refers to once its insertion is acknowledged" $ do

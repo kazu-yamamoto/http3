@@ -104,7 +104,10 @@ runServer shutdown conn conf server = do
             Right (Right strm) -> serve mgr mysa peersa strm >> accept mgr mysa peersa
     -- Once shut down: the handlers end, or the connection does.
     drain mgr = do
-        r <- E.try $ atomically $ (TM.isAllGone mgr >>= check) `orElse` QUIC.waitFinishedSTM conn
+        r <-
+            E.try $
+                atomically $
+                    (TM.isAllGone mgr >>= check) `orElse` QUIC.waitFinishedSTM conn
         case r of
             Left e | isAsync e -> E.throwIO e
             _ -> return ()

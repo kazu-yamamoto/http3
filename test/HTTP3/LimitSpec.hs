@@ -3,8 +3,8 @@
 module HTTP3.LimitSpec where
 
 import qualified Control.Exception as E
-import qualified Data.ByteString as B
 import Data.Bits (shiftR, (.&.), (.|.))
+import qualified Data.ByteString as B
 import Network.HTTP.Types
 import qualified Network.HTTP3.Client as C
 import Network.HTTP3.Internal (H3Frame (..), H3FrameType (..))

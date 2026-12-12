@@ -46,7 +46,8 @@ sendHeader ctx strm hdrs = encodeHeaderFrame ctx strm hdrs >>= sendData ctx strm
 --   context stops: a peer granting no credit held it until the end.
 sendData :: Context -> Stream -> [ByteString] -> IO ()
 sendData ctx strm bss =
-    sendStreamManyWith strm bss (stoppingSTM ctx) >>= either (\_ -> E.throwIO Stopping) return
+    sendStreamManyWith strm bss (stoppingSTM ctx)
+        >>= either (\_ -> E.throwIO Stopping) return
 
 sendData1 :: Context -> Stream -> ByteString -> IO ()
 sendData1 ctx strm bs = sendData ctx strm [bs]
@@ -200,7 +201,9 @@ sendStreaming ctx strm tlrmkr0 strmbdy = do
         resetStream strm $ maybe H3RequestCancelled (const H3InternalError) merr
     write ref builder = do
         tlrmkr1 <- readIORef ref
-        tlrmkr2 <- newByteStringAndSend (sendData1 ctx strm) tlrmkr1 (B.runBuilder builder) >>= loop
+        tlrmkr2 <-
+            newByteStringAndSend (sendData1 ctx strm) tlrmkr1 (B.runBuilder builder)
+                >>= loop
         writeIORef ref tlrmkr2
       where
         loop (B.Done, tlrmkr1) = return tlrmkr1

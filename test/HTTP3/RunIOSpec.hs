@@ -12,8 +12,8 @@ import qualified Data.ByteString as B
 import Data.ByteString.Builder (Builder, byteString)
 import Data.IORef
 import Data.Maybe (isJust)
-import Network.HTTP.Types
 import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Types
 import qualified Network.HTTP3.Client as C
 import Network.HTTP3.Server
 import qualified Network.QUIC as QUIC
@@ -102,7 +102,11 @@ setupDoneUnread returned = do
     sc <- makeTestServerConfig
     tid <- forkIO $ QUICS.run sc $ \conn ->
         E.bracket allocSimpleConfig freeSimpleConfig $ \conf ->
-            runIO conn conf (\sio -> return $ threadDelay 300000 >> sioDone sio >> forever (threadDelay 1000000))
+            runIO
+                conn
+                conf
+                ( \sio -> return $ threadDelay 300000 >> sioDone sio >> forever (threadDelay 1000000)
+                )
                 `E.finally` putMVar returned ()
     threadDelay 500000 -- give enough time to the server
     return tid

@@ -104,8 +104,6 @@ import Control.Concurrent.STM
 import Data.Array.Base (unsafeRead, unsafeWrite)
 import Data.Array.IO (IOArray, newArray)
 import Data.IORef
-import Network.QUIC.Types.Int64Map (Int64Map)
-import qualified Network.QUIC.Types.Int64Map as IntMap
 import Data.Sequence (Seq, ViewL (..), viewl, (|>))
 import qualified Data.Sequence as Seq
 import Data.Set (Set)
@@ -124,6 +122,8 @@ import Network.HPACK.Internal (
     entrySize,
     maxNumbers,
  )
+import Network.QUIC.Types.Int64Map (Int64Map)
+import qualified Network.QUIC.Types.Int64Map as IntMap
 import System.IO.Unsafe (unsafePerformIO)
 
 import Network.QPACK.Error
@@ -660,7 +660,10 @@ setBasePointToInsertionPoint DynamicTable{..} = do
     InsertionPoint ip <- readTVarIO insertionPoint
     writeIORef basePoint $ BasePoint ip
 
-{-# DEPRECATED setInsersionPointToKnownReceivedCount "Use setInsertionPointToKnownReceivedCount" #-}
+{-# DEPRECATED
+    setInsersionPointToKnownReceivedCount
+    "Use setInsertionPointToKnownReceivedCount"
+    #-}
 setInsersionPointToKnownReceivedCount :: DynamicTable -> IO ()
 setInsersionPointToKnownReceivedCount = setInsertionPointToKnownReceivedCount
 

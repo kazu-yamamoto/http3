@@ -82,7 +82,12 @@ run conn _ _ client = client (sendRequest conn) aux
 --
 -- @since 0.2.0
 runWith
-    :: Connection -> H3.ClientConfig -> H3.Config -> Client a -> STM g -> IO (Either g a)
+    :: Connection
+    -> H3.ClientConfig
+    -> H3.Config
+    -> Client a
+    -> STM g
+    -> IO (Either g a)
 runWith conn cconf conf client giveUp = T.withThreadManager 5000000 $ \mgr -> do
     a <- T.forkManagedResult mgr "HQ client" $ run conn cconf conf client
     r <- atomically $ (Right <$> T.waitManagedSTM a) `orElse` (Left <$> giveUp)

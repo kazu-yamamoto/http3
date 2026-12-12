@@ -170,7 +170,8 @@ setupDynamic = do
 setupNoUni :: IO ThreadId
 setupNoUni = do
     sc0 <- makeTestServerConfig
-    let sc = sc0{QUIC.scParameters = (QUIC.scParameters sc0){QUIC.initialMaxStreamsUni = 0}}
+    let sc =
+            sc0{QUIC.scParameters = (QUIC.scParameters sc0){QUIC.initialMaxStreamsUni = 0}}
     tid <- forkIO $ QUICS.run sc $ \conn -> forever $ QUIC.acceptStream conn
     threadDelay 500000 -- give enough time to the server
     return tid

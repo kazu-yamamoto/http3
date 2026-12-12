@@ -56,18 +56,18 @@ module Network.HTTP3.Server (
 
 import Control.Concurrent.STM
 import qualified Control.Exception as E
-import qualified System.ThreadManager as T
 import qualified Control.Monad.STM as STM
 import Data.IORef
+import qualified Network.HPACK as HPACK
 import Network.HTTP.Semantics
 import qualified Network.HTTP.Semantics.Error as HE
 import Network.HTTP.Semantics.Server
 import Network.HTTP.Semantics.Server.Internal
-import qualified Network.HPACK as HPACK
 import Network.HTTP2.Server.Internal (ServerIO (..))
 import Network.QUIC (Connection, ConnectionInfo (..), Stream, getConnectionInfo)
 import qualified Network.QUIC as QUIC
 import qualified Network.QUIC.Types.Int64Map as IntMap
+import qualified System.ThreadManager as T
 
 import Imports
 import Network.HTTP3.Config
@@ -256,14 +256,16 @@ runIOServer mstop conn conf action = withContext conn conf (fromMaybe STM.retry 
                 unless handed $ finish sid (Just src)
     g <-
         forkLibWithResult ctx "H3 going away" $
-            goingAway ctx $ (False <$ appDone) <|> maybe STM.retry (True <$) mstop
+            goingAway ctx $
+                (False <$ appDone) <|> maybe STM.retry (True <$) mstop
     a <- forkAppWithResult ctx "H3 runIO application" io
     r <- forkLibWithResult ctx "H3 runIO reader" reader
     -- Once the application is done, nobody reads the requests handed over
     -- any more: they are rejected, so that the client may retry them, and
     -- done with.  Left, they held the GOAWAY's drain until the idle timeout.
     let rejectLeft = do
-            m <- atomically $ (Just <$> readTQueue reqq) `orElse` (Nothing <$ stoppingSTM ctx)
+            m <-
+                atomically $ (Just <$> readTQueue reqq) `orElse` (Nothing <$ stoppingSTM ctx)
             case m of
                 Nothing -> return ()
                 Just (strm, _) -> do
@@ -290,7 +292,8 @@ runIOServer mstop conn conf action = withContext conn conf (fromMaybe STM.retry 
 endedEarly :: Stream -> IO ()
 endedEarly strm = do
     mreset <- QUIC.resetReceived strm
-    QUIC.resetStream strm $ maybe H3RequestIncomplete (const H3RequestCancelled) mreset
+    QUIC.resetStream strm $
+        maybe H3RequestIncomplete (const H3RequestCancelled) mreset
 
 readerServer :: Context -> (Stream -> IO ()) -> IO ()
 readerServer ctx action = loop
@@ -392,7 +395,8 @@ processRequest ctx server strm = E.handle reset $ do
             QUIC.resetStream strm H3RequestCancelled
         -- The stream or the connection went under the handler: the peer's
         -- doing, not to be printed.  quic's own failure is printed.
-        | Just e <- E.fromException se, notBadThing e =
+        | Just e <- E.fromException se
+        , notBadThing e =
             QUIC.resetStream strm H3InternalError
         -- An upstream's end, as over HTTP/2: not printed.
         | Just (_ :: HE.HTTPError) <- E.fromException se =

@@ -59,7 +59,6 @@ module Network.HTTP3.Client (
     ApplicationProtocolError (..),
 ) where
 
-import qualified System.ThreadManager as T
 import Control.Concurrent (killThread)
 import Control.Concurrent.STM (STM, atomically, orElse, retry, throwSTM)
 import qualified Control.Exception as E
@@ -67,13 +66,14 @@ import qualified Data.ByteString.Char8 as C8
 import qualified Data.ByteString.UTF8 as UTF8
 import Data.IORef
 import Data.IP (IPv6)
+import qualified Network.HPACK as HPACK
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal
 import qualified Network.HTTP.Semantics.Error as HE
-import qualified Network.HPACK as HPACK
 import Network.QUIC (Connection)
 import qualified Network.QUIC as QUIC
 import qualified Network.QUIC.Internal as QUIC
+import qualified System.ThreadManager as T
 import Text.Read (readMaybe)
 
 import Imports
@@ -83,7 +83,10 @@ import Network.HTTP3.Error
 import Network.HTTP3.Recv
 import Network.HTTP3.Send
 import Network.QPACK
-import Network.QPACK.Error (ApplicationProtocolError (QpackDecompressionFailed), DecodeError)
+import Network.QPACK.Error (
+    ApplicationProtocolError (QpackDecompressionFailed),
+    DecodeError,
+ )
 
 -- | Configuration for HTTP\/3 or HQ client. For HQ, 'authority' is
 --   not used and an server's IP address is used in 'Request'.
@@ -131,7 +134,9 @@ runRaising conn ClientConfig{..} conf client giveUp = untranslating $ withContex
     -- ends the connection as any client returning does.  The client is
     -- the user's: a thread of the application's manager, killed when the
     -- context ends.  It was async's, which no manager saw.
-    a <- forkAppWithResult ctx "H3 client" $ client (sendRequest ctx scheme authority) aux
+    a <-
+        forkAppWithResult ctx "H3 client" $
+            client (sendRequest ctx scheme authority) aux
     r <- atomically $ (Just <$> T.waitManagedSTM a) `orElse` (Nothing <$ giveUp)
     maybe (E.throwIO ClientGivenUp) (either E.throwIO return) r
   where
@@ -227,31 +232,32 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
     E.bracket (newStreamWith ctx giveUp) (done sent stopSender) $ \strm ->
         keepingAlive ctx $ translating (Just $ QUIC.streamId strm) $ do
             ans <- startRequest ctx strm
-            sender <- forkAppWithResult ctx "H3 client: sendRequest" $
-                ( do
-                    sendHeader ctx strm hdr'
-                    whole <- sendBody ctx strm outobj
-                    when whole $ do
-                        QUIC.shutdownStream strm
-                        writeIORef sent True
-                )
-                    -- What goes wrong here is thrown away with the thread, and
-                    -- the request would be left half sent, with the response
-                    -- awaited for good.  Trailers too large for the peer are one
-                    -- such thing.
-                    `E.catch` \se -> case E.fromException se of
-                        _ | isAsyncException se -> E.throwIO se
-                        -- The sending part is closed: the server asked us with
-                        -- STOP_SENDING to stop, and it has had its RESET_STREAM
-                        -- for that already, or we are done with the stream.
-                        -- The response may be on its way yet, and resetting
-                        -- here takes the stream out of the table, after which
-                        -- whatever arrives for it is thrown away: the response
-                        -- would be awaited for good.
-                        Just QUIC.StreamIsClosed -> return ()
-                        _ -> do
-                            atomicWriteIORef failed $ Just se
-                            QUIC.resetStream strm H3RequestCancelled
+            sender <-
+                forkAppWithResult ctx "H3 client: sendRequest" $
+                    ( do
+                        sendHeader ctx strm hdr'
+                        whole <- sendBody ctx strm outobj
+                        when whole $ do
+                            QUIC.shutdownStream strm
+                            writeIORef sent True
+                    )
+                        -- What goes wrong here is thrown away with the thread, and
+                        -- the request would be left half sent, with the response
+                        -- awaited for good.  Trailers too large for the peer are one
+                        -- such thing.
+                        `E.catch` \se -> case E.fromException se of
+                            _ | isAsyncException se -> E.throwIO se
+                            -- The sending part is closed: the server asked us with
+                            -- STOP_SENDING to stop, and it has had its RESET_STREAM
+                            -- for that already, or we are done with the stream.
+                            -- The response may be on its way yet, and resetting
+                            -- here takes the stream out of the table, after which
+                            -- whatever arrives for it is thrown away: the response
+                            -- would be awaited for good.
+                            Just QUIC.StreamIsClosed -> return ()
+                            _ -> do
+                                atomicWriteIORef failed $ Just se
+                                QUIC.resetStream strm H3RequestCancelled
             writeIORef stopSender $ killThread $ T.managedThreadId sender
             let recv n = do
                     bs <- recvGivingUp strm n giveUp
@@ -293,13 +299,14 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
     -- What the decoder finds in a header section (RFC 9204, section 2.2):
     -- a broken one ends the connection, as on the server, and one we must
     -- not take is malformed.  These used to reach the caller as they were.
-    decoding strm io = io `E.catch` \se -> case () of
-        _
-            | Just (_ :: DecodeError) <- E.fromException se ->
-                abort ctx QpackDecompressionFailed
-            | Just FieldSectionTooLarge <- E.fromException se -> malformed strm
-            | Just (_ :: HPACK.DecodeError) <- E.fromException se -> malformed strm
-            | otherwise -> E.throwIO se
+    decoding strm io =
+        io `E.catch` \se -> case () of
+            _
+                | Just (_ :: DecodeError) <- E.fromException se ->
+                    abort ctx QpackDecompressionFailed
+                | Just FieldSectionTooLarge <- E.fromException se -> malformed strm
+                | Just (_ :: HPACK.DecodeError) <- E.fromException se -> malformed strm
+                | otherwise -> E.throwIO se
     malformed strm = do
         QUIC.resetStream strm H3MessageError
         E.throwIO $ StreamResetIsSent H3MessageError

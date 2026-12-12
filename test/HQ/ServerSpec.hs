@@ -127,7 +127,9 @@ hqServer req _aux sendResponse = case HQ.requestPath req of
         threadDelay 10000000 `E.onException` putMVar stallStopped ()
     -- 'OutBodyStreamingIface' used to be refused with 'error'.
     Just "/iface" ->
-        sendResponse (responseStreamingIface ok200 [] $ \iface -> outBodyPush iface "hello") []
+        sendResponse
+            (responseStreamingIface ok200 [] $ \iface -> outBodyPush iface "hello")
+            []
     -- The push after the final one used to be sent.
     Just "/push-final" ->
         sendResponse

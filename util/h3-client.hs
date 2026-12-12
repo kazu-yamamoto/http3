@@ -418,7 +418,11 @@ runOrGiveUp giveUp cc client = do
     g <- giveUp
     started <- newTVarIO False
     let handshaking = (readTVar started >>= check . not) >> g
-    r <- runWith cc (\conn -> atomically (writeTVar started True) >> client g conn) handshaking
+    r <-
+        runWith
+            cc
+            (\conn -> atomically (writeTVar started True) >> client g conn)
+            handshaking
     case join r of
         Right x -> return x
         Left TimedOut -> do

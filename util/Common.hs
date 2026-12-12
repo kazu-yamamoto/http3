@@ -82,7 +82,8 @@ numArg name set str o = case readMaybe str of
 -- | Parsing the options, or showing the usage and exiting with 2.
 parseOpts :: String -> [OptDescr (Opt o)] -> o -> [String] -> IO (o, [String])
 parseOpts usage options def argv = case getOpt Permute options argv of
-    (fs, n, []) -> either (exitUsage usage options) (\o -> return (o, n)) $ foldM (flip id) def fs
+    (fs, n, []) ->
+        either (exitUsage usage options) (\o -> return (o, n)) $ foldM (flip id) def fs
     (_, _, errs) -> exitUsage usage options $ concat errs
 
 -- | Showing the message and the usage, and exiting with 2.
