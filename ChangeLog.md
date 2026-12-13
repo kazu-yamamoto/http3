@@ -118,6 +118,8 @@ killed.
   [#121](https://github.com/kazu-yamamoto/http3/pull/121)
 * Drop async from h3-client
   [#122](https://github.com/kazu-yamamoto/http3/pull/122)
+* Take quic, http2, tls and time-manager from Hackage
+  [#123](https://github.com/kazu-yamamoto/http3/pull/123)
 
 ## 0.1.12
 
