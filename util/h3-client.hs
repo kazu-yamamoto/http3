@@ -1,15 +1,18 @@
 {-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 module Main where
 
 import Control.Concurrent
 import Control.Concurrent.STM hiding (retry)
 import qualified Control.Concurrent.STM as STM
+import qualified Control.Exception as E
 import Control.Monad
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as C8
+import Data.Maybe (isJust)
 import Data.UnixTime
 import Foreign.C.Types
 import qualified Network.HTTP3.Client as H3
@@ -183,8 +186,27 @@ options =
         ['x']
         ["qmux"]
         (NoArg (\o -> Right o{optQMux = True}))
-        "HTTP/3 over QMux on TLS over TCP (not with QUIC's options)"
+        "use QMux on TLS over TCP instead of QUIC"
     ]
+
+-- | The QUIC-only options given, which -x refuses.
+quicOnly :: Options -> [String]
+quicOnly Options{..} =
+    [flag | (flag, True) <- given]
+        ++ maybe [] (\m -> [migrationFlag m]) optMigration
+  where
+    given =
+        [ ("-i", optInteractive)
+        , ("-s", isJust optPacketSize)
+        , ("-Q", optQuantum)
+        , ("-V", optVerNego)
+        , ("-S", optRetry)
+        , ("-q", isJust optQLogDir)
+        ]
+    migrationFlag ChangeServerCID = "-M"
+    migrationFlag ChangeClientCID = "-N"
+    migrationFlag NATRebinding = "-B"
+    migrationFlag ActiveMigration = "-A"
 
 showUsageAndExit :: String -> IO a
 showUsageAndExit = exitUsage usage options
@@ -196,6 +218,10 @@ main :: IO ()
 main = reportingErrors h3Errors $ do
     args <- getArgs
     (opts@Options{..}, ips) <- clientOpts args
+    -- QUIC's own options have no meaning over QMux (util spec rule 11).
+    when optQMux $ case quicOnly opts of
+        flag : _ -> showUsageAndExit $ "-x cannot be used with " ++ flag ++ "\n"
+        [] -> return ()
     (host, port, paths) <- case ips of
         [] -> showUsageAndExit ""
         _ : [] -> showUsageAndExit ""
@@ -258,9 +284,7 @@ main = reportingErrors h3Errors $ do
     interrupted <- newTVarIO False
     onInterrupt $ atomically $ writeTVar interrupted True
     if optQMux
-        then do
-            when optInteractive $ showUsageAndExit "-x cannot be used with -i\n"
-            runQMux (givingUp opts interrupted) opts host port misc paths
+        then runQMux (givingUp opts interrupted) opts host port misc paths
         else runClient (givingUp opts interrupted) cc opts misc paths
 
 -- | HTTP/3 or HQ over QMux: TLS over TCP, with ALPN 'qmuxProtos'.  With
@@ -286,16 +310,28 @@ runQMux giveUp Options{..} host port misc paths = do
             , QC.ccALPN = if optHQ then [hqX, h3X] else [h3X, hqX]
             , QC.ccValidate = optValidate
             }
+    -- Until the session starts, the TCP connect and the TLS handshake are
+    -- given up on here; then by the client, which closes the session.
     connect cc = do
         g <- giveUp
-        r <- QC.run cc $ \conn -> do
-            e <- clientQMux (QMux.alpn conn == hqX) optNumOfReqs misc paths conn g
-            case e of
-                Left why -> return $ Left why
-                Right () ->
-                    fmap Right $
-                        (,) <$> QMux.getHandshakeMode conn <*> QC.getResumptionInfo conn
-        either exitGivenUp return r
+        started <- newTVarIO False
+        done <- newEmptyTMVarIO
+        tid <- forkIO $ do
+            r <- E.try $ QC.run cc $ \conn -> do
+                atomically $ writeTVar started True
+                e <- clientQMux (QMux.alpn conn == hqX) optNumOfReqs misc paths conn g
+                case e of
+                    Left why -> return $ Left why
+                    Right () ->
+                        fmap Right $
+                            (,) <$> QMux.getHandshakeMode conn <*> QC.getResumptionInfo conn
+            atomically $ putTMVar done r
+        let beforeSession = Left <$> ((readTVar started >>= check . not) >> g)
+        w <- atomically $ (Right <$> takeTMVar done) `orElse` beforeSession
+        case w of
+            Left why -> killThread tid >> exitGivenUp why
+            Right (Left (e :: E.SomeException)) -> E.throwIO e
+            Right (Right r) -> either exitGivenUp return r
     again name possible want cc = do
         ok <-
             if possible
