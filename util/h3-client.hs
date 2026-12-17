@@ -17,6 +17,7 @@ import Network.TLS.QUIC
 import System.Console.GetOpt
 import System.Environment
 import System.Exit
+import System.IO (hPutStrLn, stderr)
 import Text.Printf
 
 import ClientX
@@ -98,7 +99,7 @@ options =
         ['g']
         ["groups"]
         (ReqArg (\gs o -> Right o{optGroups = Just gs}) "<groups>")
-        "specify groups"
+        "groups for key exchange"
     , Option
         ['e']
         ["validate"]
@@ -112,7 +113,7 @@ options =
     , Option
         ['s']
         ["packet-size"]
-        (ReqArg (numArg "packet size" $ \n o -> o{optPacketSize = Just n}) "<size>")
+        (ReqArg (positiveArg "packet size" $ \n o -> o{optPacketSize = Just n}) "<size>")
         "specify QUIC packet size (UDP payload size)"
     , Option
         ['i']
@@ -158,16 +159,16 @@ options =
         ['B']
         ["nat-rebinding"]
         (NoArg (\o -> Right o{optMigration = Just NATRebinding}))
-        "use a new local port"
+        "use a new client port"
     , Option
         ['A']
         ["address-mobility"]
         (NoArg (\o -> Right o{optMigration = Just ActiveMigration}))
-        "use a new address and a new server CID"
+        "use a new client address and a new server CID"
     , Option
         ['n']
         ["number-of-requests"]
-        (ReqArg (numArg "number of requests" $ \n o -> o{optNumOfReqs = n}) "<n>")
+        (ReqArg (positiveArg "number of requests" $ \n o -> o{optNumOfReqs = n}) "<n>")
         "specify the number of requests"
     , Option
         ['T']
@@ -183,22 +184,17 @@ clientOpts :: [String] -> IO (Options, [String])
 clientOpts = parseOpts usage options defaultOptions
 
 main :: IO ()
-main = reportingIOErrors $ do
+main = reportingErrors h3Errors $ do
     args <- getArgs
     (opts@Options{..}, ips) <- clientOpts args
     (host, port, paths) <- case ips of
-        [] -> showUsageAndExit "no args\n"
-        _ : [] -> showUsageAndExit "N of args must be 2 or larger\n"
+        [] -> showUsageAndExit ""
+        _ : [] -> showUsageAndExit ""
         h : p : [] -> return (h, p, ["/"])
         h : p : ps -> return (h, p, C8.pack <$> ps)
     -- Filled by each connection's closer, never blocking it: with -R or
     -- -Z a second connection closes before the first fill is taken.
     closed <- newEmptyTMVarIO
-    -- The options refuse what is not a number, or is negative.
-    when (optPacketSize == Just 0) $
-        showUsageAndExit "packet size must be a positive integer\n"
-    when (optNumOfReqs == 0) $
-        showUsageAndExit "number of requests must be a positive integer\n"
     let ccalpn ver =
             let (h3X, hqX) = makeProtos ver
                 protos
@@ -258,7 +254,7 @@ runClient
     :: IO (STM GivenUp) -> ClientConfig -> Options -> Misc -> [H3.Path] -> IO ()
 runClient giveUp cc opts@Options{..} misc@Misc{..} paths = do
     miscDebug "------------------------"
-    (info1, info2, res, mig, client') <- runOrGiveUp giveUp cc $ \g conn -> do
+    (info1, info2, res, mig, client') <- runOrGiveUp giveUp cc $ \begin g conn -> do
         i1 <- getConnectionInfo conn
         let client = case alpn i1 of
                 Just proto | "hq" `BS.isPrefixOf` proto -> clientHQ optNumOfReqs
@@ -270,6 +266,7 @@ runClient giveUp cc opts@Options{..} misc@Misc{..} paths = do
                 miscDebug $ "Migration by " ++ show mtyp
                 return x
         t1 <- getUnixTime
+        begin
         ec <- client misc paths conn g
         case ec of
             Left why -> return $ Left why
@@ -380,7 +377,8 @@ runClient2 giveUp cc Options{..} misc@Misc{..} paths res client = do
     threadDelay 100000
     miscDebug "<<<< next connection >>>>"
     miscDebug "------------------------"
-    runOrGiveUp giveUp cc' $ \g conn -> do
+    runOrGiveUp giveUp cc' $ \begin g conn -> do
+        begin
         ec <- client misc paths conn g
         traverse (\() -> getConnectionInfo conn) ec
   where
@@ -405,31 +403,30 @@ givingUp Options{..} interrupted = do
 -- | Why a connection was given up on.
 data GivenUp = TimedOut | Interrupted deriving (Show)
 
--- | Running a connection, failing with why it gave up.  Its handshake is
---   given up on by quic's 'runWith', and its client by H3's or HQ's,
---   which closes it with H3_NO_ERROR.  The exit code is 124 for a timeout
---   and 130 for an interrupt.
+-- | Running a connection, failing with why it gave up.  Until the body
+--   calls its first argument, just before the H3 or HQ client, the
+--   connection is given up on by quic's 'runWith', the handshake and any
+--   migration; from then on by the client, which closes it with
+--   H3_NO_ERROR.  The exit code is 124 for a timeout and 130 for an
+--   interrupt.
 runOrGiveUp
     :: IO (STM GivenUp)
     -> ClientConfig
-    -> (STM GivenUp -> Connection -> IO (Either GivenUp a))
+    -> (IO () -> STM GivenUp -> Connection -> IO (Either GivenUp a))
     -> IO a
 runOrGiveUp giveUp cc client = do
     g <- giveUp
     started <- newTVarIO False
-    let handshaking = (readTVar started >>= check . not) >> g
-    r <-
-        runWith
-            cc
-            (\conn -> atomically (writeTVar started True) >> client g conn)
-            handshaking
+    let beforeClient = (readTVar started >>= check . not) >> g
+        begin = atomically $ writeTVar started True
+    r <- runWith cc (client begin g) beforeClient
     case join r of
         Right x -> return x
         Left TimedOut -> do
-            putStrLn "Gave up: timeout"
+            hPutStrLn stderr "Gave up: timeout"
             exitWith $ ExitFailure 124
         Left Interrupted -> do
-            putStrLn "Gave up: interrupted"
+            hPutStrLn stderr "Gave up: interrupted"
             exitWith $ ExitFailure 130
 
 printThroughput :: UnixTime -> UnixTime -> ConnectionStats -> IO ()
