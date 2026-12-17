@@ -118,7 +118,10 @@ console paths aux conn go = do
     putStrLn "q -- quit"
     putStrLn "g -- get"
     putStrLn "p -- ping"
-    putStrLn "n -- NAT rebinding"
+    putStrLn "M -- change server CID"
+    putStrLn "N -- change client CID"
+    putStrLn "B -- NAT rebinding"
+    putStrLn "A -- address mobility"
     loop
   where
     -- The end of the input or of the connection ends the console.
@@ -141,8 +144,17 @@ console paths aux conn go = do
                 putStrLn "Ping"
                 H3.auxSendPing aux
                 loop
-            "n" -> do
+            "M" -> do
+                QUIC.controlConnection conn QUIC.ChangeServerCID >>= print
+                loop
+            "N" -> do
+                QUIC.controlConnection conn QUIC.ChangeClientCID >>= print
+                loop
+            "B" -> do
                 QUIC.controlConnection conn QUIC.NATRebinding >>= print
+                loop
+            "A" -> do
+                QUIC.controlConnection conn QUIC.ActiveMigration >>= print
                 loop
             _ -> do
                 putStrLn "No such command"

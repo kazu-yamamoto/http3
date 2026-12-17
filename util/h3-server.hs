@@ -54,7 +54,7 @@ defaultOptions =
 options :: [OptDescr (Opt Options)]
 options =
     [ Option
-        ['d']
+        ['D']
         ["debug-log-dir"]
         (ReqArg (\dir o -> Right o{optDebugLogDir = Just dir}) "<dir>")
         "directory to store a debug file"
@@ -92,12 +92,12 @@ options =
         ['I']
         ["idle-timeout"]
         (ReqArg (numArg "idle timeout" $ \n o -> o{optIdleTimeout = n}) "<sec>")
-        "idle timeout (0: none, default: 30)"
+        "give up a connection idle for this (0: never, default: 30)"
     , Option
         ['G']
         ["grace"]
         (ReqArg (numArg "grace" $ \n o -> o{optGrace = n}) "<sec>")
-        "grace to drain when stopped (0: close at once, default: 30)"
+        "wait for connections after a stop (0: close at once, default: 30)"
     ]
 
 usage :: String
@@ -123,7 +123,7 @@ chooseALPN ver protos = return $ case mh3idx of
     mhqidx = hqX `L.elemIndex` protos
 
 main :: IO ()
-main = reportingIOErrors $ do
+main = reportingErrors h3Errors $ do
     hSetBuffering stdout NoBuffering
     args <- getArgs
     (Options{..}, ips) <- serverOpts args
@@ -164,12 +164,16 @@ main = reportingIOErrors $ do
                 , -- H3_NO_ERROR, for what is still open once the drain is over.
                   scCloseReason = (ApplicationProtocolError 0x100, "server is closing")
                 , scShutdownGrace = secondsToMicro optGrace
-                , scInstallShutdownHandler = onInterrupt
+                , scInstallShutdownHandler = \stopping ->
+                    onInterrupt $ hPutStrLn stderr "stopping" >> stopping
                 }
     -- Once stopped, HTTP/3 connections are told GOAWAY, HQ ones take no
     -- more requests, and both answer what they have taken, for the grace
     -- at most.  Then it returns: a normal end.
-    run sc $ \conn -> do
+    run sc serve
+    hPutStrLn stderr "stopped"
+  where
+    serve conn = do
         info <- getConnectionInfo conn
         let server = case alpn info of
                 Just proto | "hq" `BS.isPrefixOf` proto -> serverHQ
