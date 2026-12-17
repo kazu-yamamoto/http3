@@ -204,6 +204,7 @@ main = reportingErrors h3Errors $ do
     -- more requests, and both answer what they have taken, for the grace
     -- at most.  Then it returns: a normal end.
     run sc serve
+    takeMVar qmuxDone
     hPutStrLn stderr "stopped"
   where
     serve conn = do
@@ -212,7 +213,6 @@ main = reportingErrors h3Errors $ do
                 Just proto | "hq" `BS.isPrefixOf` proto -> serverHQ
                 _ -> serverH3
         server (waitServerStoppingSTM conn) conn
-    takeMVar qmuxDone
 
 -- | HTTP/3 or HQ over QMux on TLS over TCP, on the addresses and port of
 --   QUIC, until the 'STM' action fires.
