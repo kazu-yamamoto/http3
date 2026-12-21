@@ -30,9 +30,9 @@ import Network.HTTP3.Client (
     Path,
     SendRequest,
  )
-import qualified Network.HTTP3.Client as H3
+import Network.HTTP3.Client qualified as H3
 import Network.QMux (HasSession)
-import qualified Network.QUIC.Internal as QUIC
+import Network.QUIC.Internal qualified as QUIC
 
 data Misc = Misc
     { miscAuthority :: String

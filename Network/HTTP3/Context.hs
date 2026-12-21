@@ -55,7 +55,7 @@ import Data.Maybe (isJust)
 import Network.ByteOrder (withWriteBuffer)
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal (RequestGivenUp (..))
-import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Semantics.Error qualified as HE
 import Network.QMux (
     Session,
     getSockAddrs,
