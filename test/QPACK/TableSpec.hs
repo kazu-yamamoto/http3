@@ -4,9 +4,9 @@
 module QPACK.TableSpec where
 
 import Control.Concurrent.STM
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad (forM_, replicateM_)
-import qualified Data.ByteString as BS
+import Data.ByteString qualified as BS
 import Network.HPACK.Internal (toEntryToken)
 import Network.HPACK.Token (toToken)
 import Network.QPACK.Internal

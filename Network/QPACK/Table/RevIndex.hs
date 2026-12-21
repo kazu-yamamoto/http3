@@ -16,16 +16,16 @@ module Network.QPACK.Table.RevIndex (
 ) where
 
 import Data.Array (Array)
-import qualified Data.Array as A
+import Data.Array qualified as A
 import Data.Array.Base (unsafeAt)
 import Data.Function (on)
 import Data.IORef
 import Data.List.NonEmpty (NonEmpty (..))
-import qualified Data.List.NonEmpty as NE
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict (Map)
-import qualified Data.Map.Strict as M
+import Data.Map.Strict qualified as M
 import Data.OrdPSQ (OrdPSQ)
-import qualified Data.OrdPSQ as PSQ
+import Data.OrdPSQ qualified as PSQ
 import Network.HPACK.Internal (Entry (..))
 import Network.HTTP.Semantics
 

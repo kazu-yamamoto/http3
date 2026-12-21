@@ -6,20 +6,20 @@ module HTTP3.RunIOSpec where
 
 import Control.Concurrent
 import Control.Concurrent.Async (withAsync)
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad
-import qualified Data.ByteString as B
+import Data.ByteString qualified as B
 import Data.ByteString.Builder (Builder, byteString)
 import Data.IORef
 import Data.Maybe (isJust)
-import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Semantics.Error qualified as HE
 import Network.HTTP.Types
-import qualified Network.HTTP3.Client as C
+import Network.HTTP3.Client qualified as C
 import Network.HTTP3.Server
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Client as QUICC
-import qualified Network.QUIC.Internal as QUIC
-import qualified Network.QUIC.Server as QUICS
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Client qualified as QUICC
+import Network.QUIC.Internal qualified as QUIC
+import Network.QUIC.Server qualified as QUICS
 import System.IO.Unsafe (unsafePerformIO)
 import System.Timeout (timeout)
 import Test.Hspec hiding (runIO)

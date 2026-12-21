@@ -3,7 +3,7 @@
 module HTTP3.FrameSpec where
 
 import Data.ByteString (ByteString)
-import qualified Data.ByteString as BS
+import Data.ByteString qualified as BS
 import Data.IORef
 import Network.HTTP3.Internal
 import Test.Hspec

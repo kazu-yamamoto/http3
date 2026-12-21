@@ -2,7 +2,7 @@
 
 module Network.HTTP3.Settings where
 
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Network.ByteOrder
 import Network.QUIC.Internal
 

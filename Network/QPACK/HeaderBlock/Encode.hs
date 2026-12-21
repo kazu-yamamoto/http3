@@ -8,9 +8,9 @@ module Network.QPACK.HeaderBlock.Encode (
     EncodedEncoderInstruction,
 ) where
 
-import qualified Control.Exception as E
-import qualified Data.ByteString as B
-import qualified Data.ByteString.Char8 as C8
+import Control.Exception qualified as E
+import Data.ByteString qualified as B
+import Data.ByteString.Char8 qualified as C8
 import Network.ByteOrder
 import Network.Control
 import Network.HPACK.Internal (

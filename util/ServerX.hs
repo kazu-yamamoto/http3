@@ -10,18 +10,18 @@ where
 -- crypton
 
 import Control.Concurrent.STM (STM)
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad
 import Crypto.Hash (Context, SHA1)
-import qualified Crypto.Hash as CH
+import Crypto.Hash qualified as CH
 import Data.ByteString (ByteString)
-import qualified Data.ByteString as B
+import Data.ByteString qualified as B
 import Data.ByteString.Builder (byteString)
-import qualified Data.ByteString.Char8 as C8
-import qualified Network.HQ.Server as HQ
+import Data.ByteString.Char8 qualified as C8
+import Network.HQ.Server qualified as HQ
 import Network.HTTP.Types
 import Network.HTTP2.Server hiding (run)
-import qualified Network.HTTP3.Server as H3
+import Network.HTTP3.Server qualified as H3
 
 import Network.QUIC
 

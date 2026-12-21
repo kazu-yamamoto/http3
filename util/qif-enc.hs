@@ -2,7 +2,7 @@
 
 module Main where
 
-import qualified Data.ByteString as BS
+import Data.ByteString qualified as BS
 import Data.Serialize.Put
 import System.Console.GetOpt
 import System.Environment

@@ -9,12 +9,12 @@ module QIF (
     headerSize,
 ) where
 
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Data.Attoparsec.ByteString (Parser)
-import qualified Data.Attoparsec.ByteString as P
+import Data.Attoparsec.ByteString qualified as P
 import Data.ByteString (ByteString)
-import qualified Data.ByteString as BS
-import qualified Data.ByteString.Char8 as BS8
+import Data.ByteString qualified as BS
+import Data.ByteString.Char8 qualified as BS8
 import System.IO
 
 import Network.QPACK

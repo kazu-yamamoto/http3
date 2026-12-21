@@ -61,19 +61,19 @@ module Network.HTTP3.Client (
 
 import Control.Concurrent (killThread)
 import Control.Concurrent.STM (STM, atomically, orElse, retry, throwSTM)
-import qualified Control.Exception as E
-import qualified Data.ByteString.Char8 as C8
-import qualified Data.ByteString.UTF8 as UTF8
+import Control.Exception qualified as E
+import Data.ByteString.Char8 qualified as C8
+import Data.ByteString.UTF8 qualified as UTF8
 import Data.IORef
 import Data.IP (IPv6)
-import qualified Network.HPACK as HPACK
+import Network.HPACK qualified as HPACK
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal
-import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Semantics.Error qualified as HE
 import Network.QUIC (Connection)
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Internal as QUIC
-import qualified System.ThreadManager as T
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Internal qualified as QUIC
+import System.ThreadManager qualified as T
 import Text.Read (readMaybe)
 
 import Imports

@@ -47,7 +47,7 @@ module Network.HTTP3.Context (
 ) where
 
 import Control.Concurrent.STM
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad (forM, forM_, void, when)
 import Data.ByteString (ByteString)
 import Data.IORef
@@ -55,7 +55,7 @@ import Data.Maybe (isJust)
 import Network.ByteOrder (withWriteBuffer)
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal (RequestGivenUp (..))
-import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Semantics.Error qualified as HE
 import Network.QUIC
 import Network.QUIC.Internal (
     connLDCC,
@@ -66,11 +66,11 @@ import Network.QUIC.Internal (
     toDelay,
  )
 import Network.QUIC.Types.Int64Map (Int64Map)
-import qualified Network.QUIC.Types.Int64Map as IntMap
+import Network.QUIC.Types.Int64Map qualified as IntMap
 import Network.QUIC.Types.Int64Set (Int64Set)
-import qualified Network.QUIC.Types.Int64Set as IntSet
+import Network.QUIC.Types.Int64Set qualified as IntSet
 import Network.Socket (SockAddr)
-import qualified System.ThreadManager as T
+import System.ThreadManager qualified as T
 
 import Network.HTTP3.Config
 import Network.HTTP3.Control

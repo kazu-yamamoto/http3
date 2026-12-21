@@ -6,11 +6,11 @@ module QPACK.QIF2Spec where
 
 import Control.Concurrent
 import Control.Concurrent.STM (retry)
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad
-import qualified Data.ByteString as B
+import Data.ByteString qualified as B
 import Data.ByteString.Builder (Builder, byteString)
-import qualified Data.ByteString.Char8 as C8
+import Data.ByteString.Char8 qualified as C8
 import Data.CaseInsensitive hiding (map)
 import Data.List
 import Data.Maybe
@@ -18,10 +18,10 @@ import Network.HTTP.Semantics
 import Network.HTTP.Semantics.Client.Internal
 import Network.HTTP.Semantics.Server
 import Network.HTTP.Types (RequestHeaders, ok200)
-import qualified Network.HTTP3.Client as C
+import Network.HTTP3.Client qualified as C
 import Network.HTTP3.Server
-import qualified Network.HTTP3.Server as S
-import qualified Network.QUIC.Client as QUIC
+import Network.HTTP3.Server qualified as S
+import Network.QUIC.Client qualified as QUIC
 import System.IO
 import Test.Hspec
 

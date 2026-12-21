@@ -40,10 +40,10 @@ module Network.HQ.Server (
 ) where
 
 import Control.Concurrent.STM (STM, atomically, check, orElse, retry)
-import qualified Control.Exception as E
-import qualified Data.ByteString as BS
-import qualified Data.ByteString.Builder.Extra as B
-import qualified Data.ByteString.Internal as BS
+import Control.Exception qualified as E
+import Data.ByteString qualified as BS
+import Data.ByteString.Builder.Extra qualified as B
+import Data.ByteString.Internal qualified as BS
 import Data.IORef
 import Foreign.ForeignPtr
 import Network.HPACK.Internal (toTokenHeaderTable)
@@ -52,10 +52,10 @@ import Network.HTTP.Semantics.Server
 import Network.HTTP.Semantics.Server.Internal
 
 import Network.QUIC (Connection, Stream)
-import qualified Network.QUIC as QUIC
+import Network.QUIC qualified as QUIC
 import Network.SockAddr (showSockAddrBS)
 import Network.Socket (SockAddr)
-import qualified System.ThreadManager as TM
+import System.ThreadManager qualified as TM
 
 import Imports
 import Network.HTTP3.Config

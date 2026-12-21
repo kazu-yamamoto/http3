@@ -55,19 +55,19 @@ module Network.HTTP3.Server (
 ) where
 
 import Control.Concurrent.STM
-import qualified Control.Exception as E
-import qualified Control.Monad.STM as STM
+import Control.Exception qualified as E
+import Control.Monad.STM qualified as STM
 import Data.IORef
-import qualified Network.HPACK as HPACK
+import Network.HPACK qualified as HPACK
 import Network.HTTP.Semantics
-import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Semantics.Error qualified as HE
 import Network.HTTP.Semantics.Server
 import Network.HTTP.Semantics.Server.Internal
 import Network.HTTP2.Server.Internal (ServerIO (..))
 import Network.QUIC (Connection, ConnectionInfo (..), Stream, getConnectionInfo)
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Types.Int64Map as IntMap
-import qualified System.ThreadManager as T
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Types.Int64Map qualified as IntMap
+import System.ThreadManager qualified as T
 
 import Imports
 import Network.HTTP3.Config

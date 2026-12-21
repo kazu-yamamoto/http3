@@ -15,12 +15,12 @@ module Common (
     h3Errors,
 ) where
 
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad (foldM)
 import Data.Bits
 import Data.ByteString (ByteString)
-import qualified Data.ByteString as BS
-import qualified Data.ByteString.Char8 as C8
+import Data.ByteString qualified as BS
+import Data.ByteString.Char8 qualified as C8
 import Data.Maybe
 import Network.TLS hiding (Version)
 import System.Console.GetOpt
@@ -29,7 +29,7 @@ import System.Exit
 import System.IO (hPutStr, hPutStrLn, stderr)
 import Text.Read (readMaybe)
 
-import qualified Network.HTTP3.Client as H3
+import Network.HTTP3.Client qualified as H3
 import Network.QUIC.Internal
 
 namedGroups :: [(String, Group)]

@@ -34,11 +34,11 @@ module Network.HTTP3.Error (
     ),
 ) where
 
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Data.ByteString (ByteString)
 import Data.Maybe (isJust)
 import Network.HTTP.Semantics (StreamTerminated (..))
-import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Semantics.Error qualified as HE
 import Network.QUIC
 
 -- | A message whose content does not match the content-length it declared.

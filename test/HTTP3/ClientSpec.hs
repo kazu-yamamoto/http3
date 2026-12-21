@@ -6,10 +6,10 @@ module HTTP3.ClientSpec where
 
 import Control.Concurrent
 import Control.Concurrent.STM
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad
-import qualified Data.ByteString as B
-import qualified Data.ByteString.Builder as BB
+import Data.ByteString qualified as B
+import Data.ByteString.Builder qualified as BB
 import Data.Word (Word64)
 import GHC.Clock (getMonotonicTimeNSec)
 import Network.HTTP.Semantics.Error (
@@ -19,11 +19,11 @@ import Network.HTTP.Semantics.Error (
     isRetryable,
  )
 import Network.HTTP.Types
-import qualified Network.HTTP3.Client as C
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Client as QUICC
-import qualified Network.QUIC.Internal as QUIC
-import qualified Network.QUIC.Server as QUICS
+import Network.HTTP3.Client qualified as C
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Client qualified as QUICC
+import Network.QUIC.Internal qualified as QUIC
+import Network.QUIC.Server qualified as QUICS
 import System.Timeout (timeout)
 import Test.Hspec
 

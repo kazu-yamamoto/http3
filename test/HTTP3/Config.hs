@@ -10,12 +10,12 @@ module HTTP3.Config (
 ) where
 
 import Control.Concurrent (threadDelay)
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Data.ByteString (ByteString)
-import qualified Data.List as L
-import qualified Network.HTTP.Semantics.Error as HE
-import qualified Network.HTTP3.Client as H3
-import qualified Network.Socket as NS
+import Data.List qualified as L
+import Network.HTTP.Semantics.Error qualified as HE
+import Network.HTTP3.Client qualified as H3
+import Network.Socket qualified as NS
 import Network.TLS (Credentials (..), credentialLoadX509)
 import System.IO.Unsafe (unsafePerformIO)
 

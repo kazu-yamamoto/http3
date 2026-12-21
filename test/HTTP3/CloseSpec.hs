@@ -3,16 +3,16 @@
 module HTTP3.CloseSpec where
 
 import Control.Concurrent
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad (forever)
-import qualified Data.ByteString as BS
-import qualified Network.HQ.Server as HQ
+import Data.ByteString qualified as BS
+import Network.HQ.Server qualified as HQ
 import Network.HTTP.Types
-import qualified Network.HTTP3.Client as C
+import Network.HTTP3.Client qualified as C
 import Network.HTTP3.Server
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Client as QUICC
-import qualified Network.QUIC.Server as QUICS
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Client qualified as QUICC
+import Network.QUIC.Server qualified as QUICS
 import System.Timeout (timeout)
 import Test.Hspec hiding (runIO)
 

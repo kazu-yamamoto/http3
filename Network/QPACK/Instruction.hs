@@ -21,9 +21,9 @@ module Network.QPACK.Instruction (
     decodeDI,
 ) where
 
-import qualified Control.Exception as E
-import qualified Data.ByteString as BS
-import qualified Data.ByteString.Char8 as BS8
+import Control.Exception qualified as E
+import Data.ByteString qualified as BS
+import Data.ByteString.Char8 qualified as BS8
 import Data.CaseInsensitive
 import Network.ByteOrder
 import Network.HPACK.Internal (

@@ -4,7 +4,7 @@ import Network.HTTP.Semantics.Client
 import Network.HTTP3.Frame
 import Network.QPACK
 import Network.QUIC (Stream)
-import qualified System.TimeManager as T
+import System.TimeManager qualified as T
 
 -- | Hooks mainly for error testing.
 data Hooks = Hooks

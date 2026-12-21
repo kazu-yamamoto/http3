@@ -2,12 +2,12 @@
 
 module HTTP3.HandlerSpec where
 
-import qualified Control.Exception as E
-import qualified Data.ByteString as B
+import Control.Exception qualified as E
+import Data.ByteString qualified as B
 import Network.HTTP.Types
-import qualified Network.HTTP3.Client as C
+import Network.HTTP3.Client qualified as C
 import Network.HTTP3.Server
-import qualified Network.QUIC.Client as QUIC
+import Network.QUIC.Client qualified as QUIC
 import System.Timeout (timeout)
 import Test.Hspec
 

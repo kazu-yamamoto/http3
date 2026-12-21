@@ -2,14 +2,14 @@
 
 module HTTP3.InformationalSpec where
 
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad (replicateM_)
-import qualified Data.ByteString as B
+import Data.ByteString qualified as B
 import Network.HTTP.Types
-import qualified Network.HTTP3.Client as C
+import Network.HTTP3.Client qualified as C
 import Network.HTTP3.Internal (H3Frame (..), H3FrameType (..))
 import Network.HTTP3.Server
-import qualified Network.QUIC.Client as QUIC
+import Network.QUIC.Client qualified as QUIC
 import System.Timeout (timeout)
 import Test.Hspec
 

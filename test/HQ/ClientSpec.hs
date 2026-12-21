@@ -4,16 +4,16 @@
 module HQ.ClientSpec where
 
 import Control.Concurrent.STM
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Data.ByteString (ByteString)
-import qualified Data.ByteString as BS
-import qualified Network.HQ.Client as HQ
+import Data.ByteString qualified as BS
+import Network.HQ.Client qualified as HQ
 import Network.HTTP.Semantics (OutObj (..))
 import Network.HTTP.Semantics.Client (requestNoBody)
 import Network.HTTP.Semantics.Client.Internal (Request (..))
-import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Semantics.Error qualified as HE
 import Network.HTTP.Types
-import qualified Network.QUIC.Client as QUICC
+import Network.QUIC.Client qualified as QUICC
 import System.Timeout (timeout)
 import Test.Hspec
 

@@ -6,7 +6,7 @@ module Network.QPACK.Table.Static (
     staticTableList,
 ) where
 
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Data.Array (Array, listArray)
 import Data.Array.Base (unsafeAt)
 import Network.HPACK.Internal (Entry, Index, Size, toEntry)

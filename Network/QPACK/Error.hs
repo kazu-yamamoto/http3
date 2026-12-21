@@ -14,7 +14,7 @@ module Network.QPACK.Error (
     DecoderInstructionError (..),
 ) where
 
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 
 import Network.QUIC
 

@@ -10,15 +10,15 @@ module Network.HTTP3.Send (
     closeSentinel,
 ) where
 
-import qualified Control.Exception as E
-import qualified Data.ByteString.Builder.Extra as B
-import qualified Data.ByteString.Char8 as C8
-import qualified Data.ByteString.Internal as BS
+import Control.Exception qualified as E
+import Data.ByteString.Builder.Extra qualified as B
+import Data.ByteString.Char8 qualified as C8
+import Data.ByteString.Internal qualified as BS
 import Data.IORef
 import Foreign.ForeignPtr
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.IO
-import qualified Network.HTTP.Types as HT
+import Network.HTTP.Types qualified as HT
 import Network.QUIC
 
 import Imports
