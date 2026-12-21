@@ -5,10 +5,10 @@ module QPACK.HeaderBlockSpec where
 import Control.Concurrent (newEmptyMVar, putMVar, readMVar, threadDelay)
 import Control.Concurrent.Async
 import Control.Concurrent.STM
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad
-import qualified Data.ByteString as BS
-import qualified Data.ByteString.Char8 as C8
+import Data.ByteString qualified as BS
+import Data.ByteString.Char8 qualified as C8
 import Data.IORef
 import Data.Maybe (isJust, isNothing)
 import Network.HPACK.Token (toToken)

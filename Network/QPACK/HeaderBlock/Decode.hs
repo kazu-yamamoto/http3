@@ -3,12 +3,12 @@
 module Network.QPACK.HeaderBlock.Decode where
 
 import Control.Concurrent.STM
-import qualified Control.Exception as E
-import qualified Data.ByteString.Char8 as BS8
+import Control.Exception qualified as E
+import Data.ByteString.Char8 qualified as BS8
 import Data.CaseInsensitive
 import Data.IORef
 import Network.ByteOrder
-import qualified Network.HPACK as HPACK
+import Network.HPACK qualified as HPACK
 import Network.HPACK.Internal (
     Entry,
     HuffmanDecoder,

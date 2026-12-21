@@ -20,7 +20,7 @@ module Network.HTTP3.Frame (
     permittedInPushStream,
 ) where
 
-import qualified Data.ByteString as BS
+import Data.ByteString qualified as BS
 import Network.ByteOrder
 import Network.QUIC.Internal
 

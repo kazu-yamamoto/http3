@@ -11,17 +11,17 @@ module ClientX (
 
 import Control.Concurrent
 import Control.Concurrent.STM
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad
 import Data.ByteString (ByteString)
-import qualified Data.ByteString.Char8 as C8
+import Data.ByteString.Char8 qualified as C8
 import Network.HTTP.Types
 import Network.QUIC hiding (retry)
 import System.IO
 import System.IO.Error (isEOFError)
-import qualified System.ThreadManager as T
+import System.ThreadManager qualified as T
 
-import qualified Network.HQ.Client as HQ
+import Network.HQ.Client qualified as HQ
 import Network.HTTP3.Client (
     Client,
     ClientConfig (..),
@@ -29,8 +29,8 @@ import Network.HTTP3.Client (
     Path,
     SendRequest,
  )
-import qualified Network.HTTP3.Client as H3
-import qualified Network.QUIC.Internal as QUIC
+import Network.HTTP3.Client qualified as H3
+import Network.QUIC.Internal qualified as QUIC
 
 data Misc = Misc
     { miscAuthority :: String

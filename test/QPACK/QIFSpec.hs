@@ -8,7 +8,7 @@ import Data.ByteString (ByteString)
 import Data.Conduit.Attoparsec
 import Data.IORef
 import Data.Sequence (Seq, ViewR (..), viewr, (<|))
-import qualified Data.Sequence as Seq
+import Data.Sequence qualified as Seq
 import Network.QUIC (StreamId)
 import System.IO
 import Test.Hspec

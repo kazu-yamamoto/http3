@@ -20,22 +20,22 @@ import Control.Concurrent
 
 -- cryptonite
 
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad
 import Crypto.Hash (Context, SHA1)
-import qualified Crypto.Hash as CH
+import Crypto.Hash qualified as CH
 import Data.ByteString (ByteString)
-import qualified Data.ByteString as B
+import Data.ByteString qualified as B
 import Data.ByteString.Builder (Builder, byteString)
-import qualified Data.ByteString.Char8 as C8
+import Data.ByteString.Char8 qualified as C8
 import Data.IORef
 import Data.IP ()
 import Network.HPACK
 import Network.HTTP.Types
 import Network.HTTP3.Internal (H3Frame (..), H3FrameType (..))
 import Network.HTTP3.Server
-import qualified Network.QUIC.Internal as QI
-import qualified Network.QUIC.Server as QUIC
+import Network.QUIC.Internal qualified as QI
+import Network.QUIC.Server qualified as QUIC
 import Network.Socket ()
 import System.IO.Unsafe (unsafePerformIO)
 import Test.Hspec

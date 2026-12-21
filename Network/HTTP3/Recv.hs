@@ -17,10 +17,10 @@ module Network.HTTP3.Recv (
 ) where
 
 import Control.Concurrent.STM (STM)
-import qualified Control.Concurrent.STM as STM
-import qualified Control.Exception as E
-import qualified Data.ByteString as BS
-import qualified Data.ByteString.Char8 as C8
+import Control.Concurrent.STM qualified as STM
+import Control.Exception qualified as E
+import Data.ByteString qualified as BS
+import Data.ByteString.Char8 qualified as C8
 import Data.IORef
 import Network.QUIC
 

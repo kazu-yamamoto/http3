@@ -3,7 +3,7 @@
 module QPACK.InstructionSpec where
 
 import Control.Monad (forM_)
-import qualified Data.ByteString as BS
+import Data.ByteString qualified as BS
 import Network.HTTP.Semantics
 import Network.QPACK.Internal
 import Test.Hspec

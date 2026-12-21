@@ -4,16 +4,16 @@ module HQ.ServerSpec where
 
 import Control.Concurrent
 import Control.Concurrent.STM
-import qualified Control.Exception as E
-import qualified Data.ByteString as BS
+import Control.Exception qualified as E
+import Data.ByteString qualified as BS
 import Data.ByteString.Builder (Builder, byteString)
-import qualified Network.HQ.Server as HQ
+import Network.HQ.Server qualified as HQ
 import Network.HTTP.Semantics (OutBodyIface (..))
 import Network.HTTP.Semantics.Server (responseStreamingIface)
 import Network.HTTP.Types
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Client as QUICC
-import qualified Network.QUIC.Server as QUICS
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Client qualified as QUICC
+import Network.QUIC.Server qualified as QUICS
 import System.IO.Unsafe (unsafePerformIO)
 import System.Timeout (timeout)
 import Test.Hspec

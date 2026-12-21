@@ -65,10 +65,10 @@ module Network.QPACK (
 
 import Control.Concurrent
 import Control.Concurrent.STM
-import qualified Control.Exception as E
-import qualified Data.ByteString as BS
+import Control.Exception qualified as E
+import Data.ByteString qualified as BS
 import Data.CaseInsensitive hiding (map)
-import qualified Data.CaseInsensitive as CI
+import Data.CaseInsensitive qualified as CI
 import Data.IORef
 import Network.ByteOrder
 import Network.HPACK.Internal (

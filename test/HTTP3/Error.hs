@@ -8,16 +8,16 @@ module HTTP3.Error (
 ) where
 
 import Control.Concurrent
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad (forM_)
 import Data.ByteString ()
-import qualified Data.ByteString as BS
-import qualified Data.ByteString.Char8 as C8
-import qualified Data.CaseInsensitive as CI
+import Data.ByteString qualified as BS
+import Data.ByteString.Char8 qualified as C8
+import Data.CaseInsensitive qualified as CI
 import Data.IORef
-import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Semantics.Error qualified as HE
 import Network.HTTP.Types
-import qualified Network.HTTP3.Client as H3
+import Network.HTTP3.Client qualified as H3
 import Network.HTTP3.Internal
 import Network.QPACK (QDecoderConfig (..), QEncoderConfig (..))
 import Network.QPACK.Internal

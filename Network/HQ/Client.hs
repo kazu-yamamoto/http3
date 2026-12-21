@@ -44,20 +44,20 @@ module Network.HQ.Client (
 ) where
 
 import Control.Concurrent.STM (STM, atomically, orElse)
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad (when)
-import qualified Data.ByteString as BS
+import Data.ByteString qualified as BS
 import Data.IORef
 import Network.HPACK
 import Network.HTTP.Semantics
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal
 import Network.QUIC (Connection)
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Internal as QUIC
-import qualified System.ThreadManager as T
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Internal qualified as QUIC
+import System.ThreadManager qualified as T
 
-import qualified Network.HTTP3.Client as H3
+import Network.HTTP3.Client qualified as H3
 import Network.HTTP3.Context (recvGivingUp)
 import Network.HTTP3.Error (
     StreamResetIsReceived (..),

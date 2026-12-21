@@ -105,9 +105,9 @@ import Data.Array.Base (unsafeRead, unsafeWrite)
 import Data.Array.IO (IOArray, newArray)
 import Data.IORef
 import Data.Sequence (Seq, ViewL (..), viewl, (|>))
-import qualified Data.Sequence as Seq
+import Data.Sequence qualified as Seq
 import Data.Set (Set)
-import qualified Data.Set as Set -- Set.size is O(1), IntSet.size is O(n)
+import Data.Set qualified as Set -- Set.size is O(1), IntSet.size is O(n)
 import Imports
 import Network.Control
 import Network.HPACK.Internal (
@@ -123,7 +123,7 @@ import Network.HPACK.Internal (
     maxNumbers,
  )
 import Network.QUIC.Types.Int64Map (Int64Map)
-import qualified Network.QUIC.Types.Int64Map as IntMap
+import Network.QUIC.Types.Int64Map qualified as IntMap
 import System.IO.Unsafe (unsafePerformIO)
 
 import Network.QPACK.Error
@@ -691,7 +691,7 @@ adjustDrainingPoint DynamicTable{..} = do
     InsertionPoint beg <- readTVarIO insertionPoint
     AbsoluteIndex end <- readIORef droppingPoint
     let num = beg - end
-        space = max 1 (num !>>. 4)
+        space = max 1 (num `unsafeShiftR` 4)
         end' = beg - num + space
     writeIORef drainingPoint $ AbsoluteIndex end'
     table <- readTVarIO circularTable

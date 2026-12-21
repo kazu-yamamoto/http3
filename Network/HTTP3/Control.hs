@@ -11,16 +11,16 @@ module Network.HTTP3.Control (
 ) where
 
 import Control.Concurrent.STM
-import qualified Control.Exception as E
-import qualified Data.ByteString as BS
+import Control.Exception qualified as E
+import Data.ByteString qualified as BS
 import Data.IORef
 import Data.IntSet (IntSet)
-import qualified Data.IntSet as IntSet
+import Data.IntSet qualified as IntSet
 import Network.QUIC hiding (retry)
 import Network.QUIC.Internal (isServer)
 
 import Imports
-import qualified Network.HTTP3.Config as H3
+import Network.HTTP3.Config qualified as H3
 import Network.HTTP3.Error
 import Network.HTTP3.Frame
 import Network.HTTP3.Settings

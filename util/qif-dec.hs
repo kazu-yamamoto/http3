@@ -6,11 +6,11 @@ module Main where
 
 import Control.Monad (unless)
 import Data.ByteString (ByteString)
-import qualified Data.ByteString as BS
+import Data.ByteString qualified as BS
 import Data.Conduit.Attoparsec
 import Data.IORef
 import Data.Sequence (Seq, ViewR (..), viewr, (<|))
-import qualified Data.Sequence as Seq
+import Data.Sequence qualified as Seq
 import Network.QUIC (StreamId)
 import System.Console.GetOpt
 import System.Environment
