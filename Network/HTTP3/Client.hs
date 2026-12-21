@@ -69,11 +69,11 @@ import Data.IP (IPv6)
 import Network.HPACK qualified as HPACK
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal
-import qualified Network.HTTP.Semantics.Error as HE
+import Network.HTTP.Semantics.Error qualified as HE
 import Network.QMux (HasSession (..), ping)
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Internal as QUIC
-import qualified System.ThreadManager as T
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Internal qualified as QUIC
+import System.ThreadManager qualified as T
 import Text.Read (readMaybe)
 
 import Imports

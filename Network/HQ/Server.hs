@@ -53,7 +53,7 @@ import Network.HTTP.Semantics.Server.Internal
 
 import Network.QMux (HasSession, getSockAddrs)
 import Network.QUIC (Stream)
-import qualified Network.QUIC as QUIC
+import Network.QUIC qualified as QUIC
 import Network.SockAddr (showSockAddrBS)
 import Network.Socket (SockAddr)
 import System.ThreadManager qualified as TM

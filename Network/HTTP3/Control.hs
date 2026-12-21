@@ -15,7 +15,7 @@ import Control.Exception qualified as E
 import Data.ByteString qualified as BS
 import Data.IORef
 import Data.IntSet (IntSet)
-import qualified Data.IntSet as IntSet
+import Data.IntSet qualified as IntSet
 import Network.QMux (Session, abortConnection, sessionIsClient)
 import Network.QUIC hiding (abortConnection, keepAlive, retry)
 

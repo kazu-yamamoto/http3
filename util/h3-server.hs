@@ -7,14 +7,14 @@ module Main where
 
 import Control.Concurrent
 import Control.Concurrent.STM
-import qualified Control.Exception as E
+import Control.Exception qualified as E
 import Control.Monad
 import Data.ByteString (ByteString)
-import qualified Data.ByteString as BS
-import qualified Data.List as L
-import qualified Network.QMux as QMux
-import qualified Network.QMux.TLS as QMux
-import qualified Network.QMux.TLS.Server as QS
+import Data.ByteString qualified as BS
+import Data.List qualified as L
+import Network.QMux qualified as QMux
+import Network.QMux.TLS qualified as QMux
+import Network.QMux.TLS.Server qualified as QS
 import Network.Socket (PortNumber)
 import Network.TLS (
     Credential,
@@ -22,7 +22,7 @@ import Network.TLS (
     SessionManager,
     credentialLoadX509,
  )
-import qualified Network.TLS.SessionManager as SM
+import Network.TLS.SessionManager qualified as SM
 import System.Console.GetOpt
 import System.Environment (getArgs)
 import System.IO

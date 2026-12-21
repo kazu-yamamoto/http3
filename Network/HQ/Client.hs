@@ -53,9 +53,9 @@ import Network.HTTP.Semantics
 import Network.HTTP.Semantics.Client
 import Network.HTTP.Semantics.Client.Internal
 import Network.QMux (HasSession, ping)
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Internal as QUIC
-import qualified System.ThreadManager as T
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Internal qualified as QUIC
+import System.ThreadManager qualified as T
 
 import Network.HTTP3.Client qualified as H3
 import Network.HTTP3.Context (recvGivingUp)

@@ -7,17 +7,17 @@ module Main where
 
 import Control.Concurrent
 import Control.Concurrent.STM hiding (retry)
-import qualified Control.Concurrent.STM as STM
-import qualified Control.Exception as E
+import Control.Concurrent.STM qualified as STM
+import Control.Exception qualified as E
 import Control.Monad
-import qualified Data.ByteString as BS
-import qualified Data.ByteString.Char8 as C8
+import Data.ByteString qualified as BS
+import Data.ByteString.Char8 qualified as C8
 import Data.Maybe (isJust)
 import Data.UnixTime
 import Foreign.C.Types
-import qualified Network.HTTP3.Client as H3
-import qualified Network.QMux.TLS as QMux
-import qualified Network.QMux.TLS.Client as QC
+import Network.HTTP3.Client qualified as H3
+import Network.QMux.TLS qualified as QMux
+import Network.QMux.TLS.Client qualified as QC
 import Network.TLS.QUIC
 import System.Console.GetOpt
 import System.Environment

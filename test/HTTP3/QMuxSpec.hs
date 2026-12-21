@@ -5,14 +5,14 @@
 module HTTP3.QMuxSpec where
 
 import Control.Concurrent
-import qualified Control.Exception as E
-import qualified Data.ByteString as B
+import Control.Exception qualified as E
+import Data.ByteString qualified as B
 import Data.ByteString.Builder (byteString)
-import qualified Data.ByteString.Lazy as BL
+import Data.ByteString.Lazy qualified as BL
 import Network.HTTP.Types
-import qualified Network.HTTP3.Client as C
+import Network.HTTP3.Client qualified as C
 import Network.HTTP3.Server
-import qualified Network.QMux as QMux
+import Network.QMux qualified as QMux
 import System.Timeout (timeout)
 import Test.Hspec
 

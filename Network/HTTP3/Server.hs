@@ -66,9 +66,9 @@ import Network.HTTP.Semantics.Server.Internal
 import Network.HTTP2.Server.Internal (ServerIO (..))
 import Network.QMux (HasSession (..), getSockAddrs)
 import Network.QUIC (Stream)
-import qualified Network.QUIC as QUIC
-import qualified Network.QUIC.Types.Int64Map as IntMap
-import qualified System.ThreadManager as T
+import Network.QUIC qualified as QUIC
+import Network.QUIC.Types.Int64Map qualified as IntMap
+import System.ThreadManager qualified as T
 
 import Imports
 import Network.HTTP3.Config
