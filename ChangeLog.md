@@ -1,5 +1,17 @@
 # Revision history for http3
 
+## 0.2.2
+
+The server now refuses CONNECT with `:scheme` or `:path`, which the client
+of 0.2.1 or earlier sends.
+
+* Refuse malformed messages
+  [#129](https://github.com/kazu-yamamoto/http3/pull/129)
+* Keep the QPACK encoder's table small and in step
+  [#130](https://github.com/kazu-yamamoto/http3/pull/130)
+* Keep an HQ connection alive while a request is served
+  [#131](https://github.com/kazu-yamamoto/http3/pull/131)
+
 ## 0.2.1
 
 * Need network 4.0 on Windows
