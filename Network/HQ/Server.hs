@@ -116,7 +116,7 @@ runServer shutdown conn conf server = do
         TM.forkManagedFinally
             mgr
             "HQ processRequest"
-            (quiet $ processRequest conf mysa peersa server strm >>= writeIORef done)
+            (quiet $ processRequest conn conf mysa peersa server strm >>= writeIORef done)
             (quiet $ finish strm done)
     -- The stream or the connection gone under the handler is the peer's
     -- doing, as over HTTP/3: not printed.  The handler's own failure and
@@ -136,8 +136,8 @@ runServer shutdown conn conf server = do
 
 -- | Whether the response went out in full.
 processRequest
-    :: Config -> SockAddr -> SockAddr -> Server -> Stream -> IO Bool
-processRequest conf mysa peersa server strm
+    :: Connection -> Config -> SockAddr -> SockAddr -> Server -> Stream -> IO Bool
+processRequest conn conf mysa peersa server strm
     | QUIC.isClientInitiatedBidirectional sid = do
         mvt <- recvHeader strm mysa
         case mvt of
@@ -152,7 +152,8 @@ processRequest conf mysa peersa server strm
                             { auxMySockAddr = mysa
                             , auxPeerSockAddr = peersa
                             }
-                server req aux $ sendResponse conf strm
+                -- No limit on the handler, as over HTTP/3.
+                QUIC.keepAlive conn $ server req aux $ sendResponse conf strm
                 return True
     -- HQ has no other streams: one opened anyway is closed unread, which
     -- tells the client STOP_SENDING.
