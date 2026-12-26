@@ -315,6 +315,9 @@ setMaxEntries DynamicTable{..} maxCapacity =
 
 insertEntryToEncoder :: Entry -> DynamicTable -> IO AbsoluteIndex
 insertEntryToEncoder ent dyntbl@DynamicTable{..} = do
+    -- Before writing: the ring has a slot for each 32 octets of the
+    -- capacity, and the new entry may go into that of the oldest one.
+    makeRoom dyntbl $ entrySize ent
     InsertionPoint insp <- atomically $ do
         x <- readTVar insertionPoint
         writeTVar insertionPoint (x + 1)
@@ -327,7 +330,6 @@ insertEntryToEncoder ent dyntbl@DynamicTable{..} = do
     let ai = AbsoluteIndex insp
     insertRevIndex ent ai revtbl
     atomically $ modifyTVar' tableSize (+ entrySize ent)
-    dropIfNecessary dyntbl
     resetReference dyntbl ai
     return ai
 
@@ -728,11 +730,8 @@ checkTailDuplication DynamicTable{..} = do
     EncodeInfo{..} = codeInfo
 
 tailDuplication :: DynamicTable -> IO AbsoluteIndex
-tailDuplication dyntbl@DynamicTable{..} = do
-    dai <- readIORef droppingPoint
-    ndai <- duplicate dyntbl dai
-    dropIfNecessary dyntbl
-    return ndai
+tailDuplication dyntbl@DynamicTable{..} =
+    readIORef droppingPoint >>= duplicate dyntbl
   where
     EncodeInfo{..} = codeInfo
 
@@ -796,15 +795,16 @@ canInsertEntry DynamicTable{..} ent mai = do
                         else return False
                 else return False
 
-dropIfNecessary :: DynamicTable -> IO ()
-dropIfNecessary dyntbl@DynamicTable{..} = loop
+-- | Dropping the oldest entries until one of the given size fits.
+makeRoom :: DynamicTable -> Size -> IO ()
+makeRoom dyntbl@DynamicTable{..} siz = loop
   where
     loop = do
         tblsize <- readTVarIO tableSize
         maxtblsize <- readTVarIO maxTableSize
-        unless (tblsize <= maxtblsize) $ do
+        unless (tblsize + siz <= maxtblsize) $ do
             dropped <- tryDrop dyntbl
-            if dropped then loop else error "dropIfNecessary"
+            if dropped then loop else error "makeRoom"
 
 tryDrop :: DynamicTable -> IO Bool
 tryDrop dyntbl@DynamicTable{..} = do

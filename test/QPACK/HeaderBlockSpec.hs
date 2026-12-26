@@ -22,6 +22,7 @@ import Network.QPACK.Internal (
     encodeDecoderInstructions,
     encodeEncoderInstructions,
  )
+import Network.QUIC (StreamId)
 import System.Timeout (timeout)
 import Test.Hspec
 
@@ -442,6 +443,61 @@ spec = do
                 `shouldThrow` (== FieldSectionTooLargeForPeer 137 100)
             BS.concat <$> readIORef eiRef `shouldReturn` ""
             void $ enc 4 [(toToken "x-foo", "bar")]
+
+        it "keeps the tables in step whatever the capacity" $ do
+            -- A new entry was written before the oldest was dropped, which
+            -- in a full ring lost one of the two.  Small entries fill it: a
+            -- slot is 32 octets, and these take 34.
+            forM_ [40, 60, 64, 100, 128, 200, 300, 500] $ \cap -> do
+                exchange <- synchronousPair cap
+                r <- timeout 5000000 $ forM_ [0 .. 999] $ \i -> do
+                    let name j = C8.singleton $ toEnum $ 97 + (i * j) `mod` 7
+                        value j = C8.pack $ show $ (i `div` 3 + j) `mod` 3
+                        hdr = [(toToken (name j), value j) | j <- [1, 2]]
+                    (_, _, ths) <- exchange (fromIntegral i * 4) hdr
+                    ths `shouldBe` hdr
+                (cap, r) `shouldBe` (cap, Just ())
+
+        it "does not insert a field it never looks up" $ do
+            exchange <- synchronousPair 4096
+            let insertions hdr = forM [0 .. 3] $ \sid -> do
+                    (_, ei, _) <- exchange (sid * 4) hdr
+                    return $ BS.length ei
+            -- They went into the table at every request from the second.
+            forM_ [("etag", "\"abc\""), ("content-length", "12"), ("set-cookie", "a=b")] $
+                \(k, v) -> insertions [(toToken k, v)] `shouldReturn` [0, 0, 0, 0]
+            -- One that is looked up goes in once.
+            length . filter (/= 0) <$> insertions [(toToken "server", "abc")]
+                `shouldReturn` 1
+
+-- | An encoder and a decoder with this capacity, taking turns: the action
+-- gives the field section, what went on the encoder stream, and the fields
+-- decoded.
+synchronousPair
+    :: Int
+    -> IO
+        ( StreamId
+          -> TokenHeaderList
+          -> IO (BS.ByteString, BS.ByteString, TokenHeaderList)
+        )
+synchronousPair cap = do
+    eiRef <- newIORef []
+    diRef <- newIORef []
+    let save ref bs = modifyIORef' ref (++ [bs])
+    (enc, handleDI, tblop) <-
+        newQEncoder defaultQEncoderConfig{ecMaxTableCapacity = cap} (save eiRef)
+    (dec, handleEI) <-
+        newQDecoder defaultQDecoderConfig{dcMaxTableCapacity = cap} (save diRef)
+    setBlockedStreams tblop 100
+    setCapacity tblop cap
+    drain eiRef handleEI
+    return $ \sid hdr -> do
+        blk <- enc sid hdr
+        ei <- BS.concat <$> readIORef eiRef
+        drain eiRef handleEI
+        (ths, _) <- dec sid blk
+        drain diRef handleDI
+        return (blk, ei, ths)
 
 -- | Feeding an instruction handler what has been queued for it, then an end
 -- of stream, so that it returns -- or throws -- here.
