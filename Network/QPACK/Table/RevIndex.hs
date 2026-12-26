@@ -128,14 +128,14 @@ lookupDynamicStaticRevIndex ix v drev = do
 {-# INLINE insertDynamicRevIndex #-}
 insertDynamicRevIndex
     :: Token -> FieldValue -> AbsoluteIndex -> DynamicRevIndex -> IO ()
-insertDynamicRevIndex t v i drev = modifyIORef ref $ M.insert v i
+insertDynamicRevIndex t v i drev = modifyIORef' ref $ M.insert v i
   where
     ref = drev `unsafeAt` quicIx (tokenIx t)
 
 {-# INLINE deleteDynamicRevIndex #-}
 deleteDynamicRevIndex
     :: Token -> FieldValue -> AbsoluteIndex -> DynamicRevIndex -> IO ()
-deleteDynamicRevIndex t v ai drev = modifyIORef ref $ M.alter adjust v
+deleteDynamicRevIndex t v ai drev = modifyIORef' ref $ M.alter adjust v
   where
     ref = drev `unsafeAt` quicIx (tokenIx t)
     adjust Nothing = Nothing

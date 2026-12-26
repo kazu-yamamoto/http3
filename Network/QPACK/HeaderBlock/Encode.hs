@@ -152,6 +152,8 @@ encLinear wbuf1 wbuf2 dyntbl revidx huff (t, val) = do
                 encodeIndexed wbuf1 dyntbl hi
                 increaseReference dyntbl ai
                 return $ Just ai
+        -- 'lookupRevIndex' does not look for these in the dynamic table.
+        K (SIndex _) | not (shouldBeIndexed t) -> encodeLiteralFieldLineStatic
         K hi@(SIndex i) -> tryInsertVal hi id $ do
             insertWithNameReference val ent Nothing $ Left i
         K hi@(DIndex ai) -> do
