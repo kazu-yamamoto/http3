@@ -12,19 +12,17 @@ module Network.HTTP3.Recv (
     recvHeader,
     newBodyReader,
     cancelUnlessReadToEnd,
-    connectionSpecificField,
-    invalidContentLength,
 ) where
 
 import Control.Concurrent.STM (STM)
 import Control.Concurrent.STM qualified as STM
 import Control.Exception qualified as E
 import Data.ByteString qualified as BS
-import Data.ByteString.Char8 qualified as C8
 import Data.IORef
 import Network.QUIC
 
 import Imports
+import Network.HTTP3.Check
 import Network.HTTP3.Context
 import Network.HTTP3.Error
 import Network.HTTP3.Frame
@@ -140,50 +138,12 @@ recvHeader ctx sid src = loop IInit
                         abort ctx H3FrameUnexpected
                 st' -> loop st'
 
--- | The first connection-specific field in a field section, if any.
---
--- RFC 9114, section 4.2: "An endpoint MUST NOT generate an HTTP/3 field
--- section containing connection-specific fields; any message containing
--- connection-specific fields MUST be treated as malformed."  It names
--- Connection, Keep-Alive, Proxy-Connection, Transfer-Encoding and Upgrade,
--- and lets TE through only with the value "trailers".  Everything else a
--- Connection field could name is a connection-specific field too, but then
--- the Connection field is there to be refused.
-connectionSpecificField :: TokenHeaderTable -> Maybe ByteString
-connectionSpecificField (ths, vt)
-    | isJust (getFieldValue tokenConnection vt) = Just "connection"
-    | isJust (getFieldValue tokenTransferEncoding vt) = Just "transfer-encoding"
-    | maybe False (/= "trailers") (getFieldValue tokenTE vt) = Just "te"
-    | otherwise = find (`elem` byName) $ map (foldedCase . tokenKey . fst) ths
-  where
-    -- No tokens of their own.
-    byName = ["keep-alive", "proxy-connection", "upgrade"]
-
--- | The content-length of a message, if it has a valid one: digits alone
---   (RFC 9110, section 8.6), few enough not to overflow.  'C8.readInt' was
---   used, which took "12abc" for 12, and let a sign or an overflow through.
-contentLength :: ValueTable -> Maybe Int
-contentLength vt = getFieldValue tokenContentLength vt >>= parse
-  where
-    parse v
-        | not (BS.null v)
-        , BS.length v <= 18
-        , BS.all (\w -> w >= 0x30 && w <= 0x39) v =
-            fst <$> C8.readInt v
-        | otherwise = Nothing
-
--- | The content-length of a message, when it is not a valid one: the
---   message is malformed (RFC 9114, section 4.1.2).
-invalidContentLength :: ValueTable -> Maybe ByteString
-invalidContentLength vt = case getFieldValue tokenContentLength vt of
-    Just v | isNothing (contentLength vt) -> Just v
-    _ -> Nothing
-
 -- | A body reader for one message, and the place its trailers will appear.
 --
 -- The reader counts what it hands out and checks the total against
--- content-length when the body ends, since a message whose content does not
--- match what it declared is malformed (RFC 9114, section 4.1.2).
+-- content-length, since a message whose content does not match what it
+-- declared is malformed (RFC 9114, section 4.1.2): when the body ends, and
+-- before handing out anything that goes over it.
 --
 -- Only what is actually read is counted, so a body the application never asks
 -- for is never checked. Answering that would mean draining it on the
@@ -233,7 +193,10 @@ recvBody ctx sid src refI refH mcl refL = do
         return ("", True)
     chunk bs = do
         modifyIORef' refL (+ BS.length bs)
-        return (bs, False)
+        len <- readIORef refL
+        case mcl of
+            Just cl | len > cl -> E.throwIO $ ContentLengthMismatch cl len
+            _ -> return (bs, False)
     -- The rest of the stream after the trailers, which may hold no HEADERS
     -- or DATA (RFC 9114, section 4.1).  It used to be dropped unread: the
     -- frames in the same read as the trailers, and whatever came after them.
@@ -290,9 +253,9 @@ recvBody ctx sid src refI refH mcl refL = do
                     | typ == H3FrameHeaders -> do
                         writeIORef refI IInit
                         hdr <- qpackDecodeWith ctx (sourceGiveUp src) sid payload
-                        case connectionSpecificField hdr of
+                        case malformedTrailers hdr of
                             Nothing -> return ()
-                            Just name -> E.throwIO $ ConnectionSpecificField name
+                            Just e -> E.throwIO e
                         writeIORef refH $ Just hdr
                         pushbackSource src leftover
                         afterTrailers IInit
