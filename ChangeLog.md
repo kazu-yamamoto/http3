@@ -4,6 +4,8 @@
 
 * Need network 4.0 on Windows
   [#126](https://github.com/kazu-yamamoto/http3/pull/126)
+* Need network 4.0.1 on Windows
+  [#128](https://github.com/kazu-yamamoto/http3/pull/128)
 
 ## 0.2.0
 
