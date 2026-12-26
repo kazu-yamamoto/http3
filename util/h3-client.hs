@@ -195,6 +195,7 @@ main = reportingErrors h3Errors $ do
     -- Filled by each connection's closer, never blocking it: with -R or
     -- -Z a second connection closes before the first fill is taken.
     closed <- newEmptyTMVarIO
+    keylog <- getLogger optKeyLogFile
     let ccalpn ver =
             let (h3X, hqX) = makeProtos ver
                 protos
@@ -220,7 +221,7 @@ main = reportingErrors h3Errors $ do
                 , ccDebugLog = optDebugLog
                 , ccVersions = gvers $ ccVersions cc0
                 , ccParameters = setTPQuantum $ ccParameters cc0
-                , ccKeyLog = getLogger optKeyLogFile
+                , ccKeyLog = keylog
                 , ccGroups = getGroups (ccGroups cc0) optGroups
                 , ccQLog = optQLogDir
                 , ccHooks =
