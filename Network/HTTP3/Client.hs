@@ -77,6 +77,7 @@ import System.ThreadManager qualified as T
 import Text.Read (readMaybe)
 
 import Imports
+import Network.HTTP3.Check
 import Network.HTTP3.Config
 import Network.HTTP3.Context
 import Network.HTTP3.Error
@@ -197,9 +198,11 @@ recvFinalHeader ctx strm src = loop (0 :: Int)
     loop n = do
         mvt <- recvHeader ctx sid src
         case mvt of
-            Just (_, vt)
+            Just vt'@(_, vt)
                 | Just status <- getFieldValue tokenStatus vt
-                , informational status ->
+                , informational status
+                , -- A malformed one is refused by the caller.
+                  isNothing (malformedResponse vt') ->
                     if n < maxInformational
                         then loop (n + 1)
                         else do
@@ -283,13 +286,9 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
                         QUIC.resetStream strm H3MessageError
                         E.throwIO $ StreamResetIsSent H3MessageError
                     Just vt
-                        -- Malformed (RFC 9114, section 4.2).
-                        | Just name <- connectionSpecificField vt -> do
+                        | Just e <- malformedResponse vt -> do
                             QUIC.resetStream strm H3MessageError
-                            E.throwIO $ ConnectionSpecificField name
-                        | Just v <- invalidContentLength (snd vt) -> do
-                            QUIC.resetStream strm H3MessageError
-                            E.throwIO $ InvalidContentLength v
+                            E.throwIO e
                     Just vt@(_, valtbl) -> do
                         (readB, refH) <-
                             newBodyReader ctx sid src valtbl $ noContent valtbl
@@ -347,7 +346,14 @@ sendRequest ctx scm auth (Request outobj) processResponse = translating Nothing 
     auth'
         | isIPv6 = "[" <> UTF8.fromString auth <> "]"
         | otherwise = UTF8.fromString auth
-    hdr' = addIfNotExist (":scheme", scm) $ addIfNotExist (":authority", auth') hdr
+    hdr'
+        -- RFC 9114, section 4.4: CONNECT has neither :scheme nor :path.
+        -- One with :protocol has both (RFC 9220).
+        | method == Just "CONNECT" && isNothing (lookup ":protocol" hdr) =
+            withAuth $ filter ((`notElem` [":scheme", ":path"]) . fst) hdr
+        | otherwise = addIfNotExist (":scheme", scm) $ withAuth hdr
+    -- The same as Host, if that is given (RFC 9114, section 4.3.1).
+    withAuth = addIfNotExist (":authority", fromMaybe auth' $ lookup "host" hdr)
     addIfNotExist keyVal@(key, _) hs = case find (\(k, _) -> k == key) hs of
         Nothing -> keyVal : hs
         Just _ -> hs

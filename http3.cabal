@@ -49,6 +49,7 @@ library
 
     other-modules:
         Imports
+        Network.HTTP3.Check
         Network.HTTP3.Config
         Network.HTTP3.Context
         Network.HTTP3.Control
@@ -227,6 +228,7 @@ test-suite spec
         HTTP3.HandlerSpec
         HTTP3.InformationalSpec
         HTTP3.LimitSpec
+        HTTP3.MalformedSpec
         HTTP3.RunIOSpec
         HTTP3.Server
         HTTP3.ServerSpec

@@ -70,6 +70,7 @@ import Network.QUIC.Types.Int64Map qualified as IntMap
 import System.ThreadManager qualified as T
 
 import Imports
+import Network.HTTP3.Check
 import Network.HTTP3.Config
 import Network.HTTP3.Context
 import Network.HTTP3.Error
@@ -492,25 +493,13 @@ mkRequest
     -> Source
     -> (TokenHeaderList, ValueTable)
     -> IO (Maybe Request)
-mkRequest ctx strm src ht@(_, vt) = do
-    let mMethod = getFieldValue tokenMethod vt
-        mScheme = getFieldValue tokenScheme vt
-        mAuthority = getFieldValue tokenAuthority vt
-        mPath = getFieldValue tokenPath vt
-        malformed = do
-            QUIC.resetStream strm H3MessageError
-            return Nothing
-    case (mMethod, mScheme, mAuthority, mPath) of
-        _ | isJust (connectionSpecificField ht) -> malformed
-        _ | isJust (invalidContentLength vt) -> malformed
-        (Just "CONNECT", _, Just _, _) -> Just <$> build
-        (Just _, Just _, Just _, Just _) -> Just <$> build
-        _ -> malformed
-  where
-    build = do
-        let sid = QUIC.streamId strm
-        (readB, refH) <- newBodyReader ctx sid src vt False
-        return $ Request $ InpObj ht Nothing readB refH
+mkRequest ctx strm src ht@(_, vt)
+    | malformedRequest ht = do
+        QUIC.resetStream strm H3MessageError
+        return Nothing
+    | otherwise = do
+        (readB, refH) <- newBodyReader ctx (QUIC.streamId strm) src vt False
+        return $ Just $ Request $ InpObj ht Nothing readB refH
 
 sendResponse
     :: Context -> Stream -> Response -> [PushPromise] -> IO ()
