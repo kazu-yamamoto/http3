@@ -3,6 +3,7 @@
 
 module HQ.ClientSpec where
 
+import Control.Concurrent (ThreadId, forkIO, threadDelay)
 import Control.Concurrent.STM
 import Control.Exception qualified as E
 import Data.ByteString (ByteString)
@@ -13,7 +14,9 @@ import Network.HTTP.Semantics.Client (requestNoBody)
 import Network.HTTP.Semantics.Client.Internal (Request (..))
 import Network.HTTP.Semantics.Error qualified as HE
 import Network.HTTP.Types
+import Network.QUIC qualified as QUIC
 import Network.QUIC.Client qualified as QUICC
+import Network.QUIC.Server qualified as QUICS
 import System.Timeout (timeout)
 import Test.Hspec
 
@@ -22,7 +25,18 @@ import HTTP3.Config
 import HTTP3.Server (teardown)
 
 spec :: Spec
-spec = beforeAll setupHQ $
+spec = do
+    -- An idle timeout of a second, and three to answer.
+    beforeAll setupSlow $
+        afterAll teardown $
+            describe "HQ client with a short idle timeout" $
+                it "keeps the connection alive while it waits" $ \_ ->
+                    timeout 6000000 (send $ requestNoBody methodGet "/" [])
+                        `shouldReturn` Just "late"
+    hqClientSpec
+
+hqClientSpec :: Spec
+hqClientSpec = beforeAll setupHQ $
     afterAll teardown $
         describe "HQ client" $ do
             it "sends a GET request" $ \_ ->
@@ -52,6 +66,19 @@ spec = beforeAll setupHQ $
             it "tells the application of a response the server resets" $ \_ ->
                 timeout 3000000 (drainAll $ requestNoBody methodGet "/fail" [])
                     `shouldThrow` streamReset
+
+-- | A server on QUIC alone, which does not keep the connection alive.
+setupSlow :: IO ThreadId
+setupSlow = do
+    sc <- idlingFor 1000 <$> makeTestServerConfig
+    tid <- forkIO $ QUICS.run sc $ \conn -> do
+        strm <- QUIC.acceptStream conn
+        threadDelay 3000000
+        QUIC.sendStream strm "late"
+        QUIC.shutdownStream strm
+        threadDelay 1000000
+    threadDelay 500000 -- give enough time to the server
+    return tid
 
 getting :: ByteString -> HQ.Client ByteString
 getting path sendRequest _aux =

@@ -13,6 +13,7 @@ import Network.HTTP.Semantics.Server (responseStreamingIface)
 import Network.HTTP.Types
 import Network.QUIC qualified as QUIC
 import Network.QUIC.Client qualified as QUICC
+import Network.QUIC.Internal qualified as QI
 import Network.QUIC.Server qualified as QUICS
 import System.IO.Unsafe (unsafePerformIO)
 import System.Timeout (timeout)
@@ -24,6 +25,12 @@ import HTTP3.Server (teardown)
 spec :: Spec
 spec = do
     hqServerSpec
+    -- An idle timeout of a second, and three to answer.
+    beforeAll (setupHQWith $ idlingFor 1000) $
+        afterAll teardown $
+            describe "HQ server with a short idle timeout" $
+                it "keeps the connection alive while a handler runs" $ \_ ->
+                    request "GET /slower\r\n" `shouldReturn` Just ("/slower", Nothing)
     describe "HQ runGracefully" $
         it "answers a request taken before the shutdown, then returns" $ do
             stop <- newTVarIO False
@@ -99,8 +106,11 @@ cancelCode :: QUIC.ApplicationProtocolError
 cancelCode = QUIC.ApplicationProtocolError 0x10c
 
 setupHQ :: IO ThreadId
-setupHQ = do
-    sc <- makeTestServerConfig
+setupHQ = setupHQWith id
+
+setupHQWith :: (QI.ServerConfig -> QI.ServerConfig) -> IO ThreadId
+setupHQWith modify = do
+    sc <- modify <$> makeTestServerConfig
     tid <- forkIO $ QUICS.run sc $ \conn ->
         E.bracket HQ.allocSimpleConfig HQ.freeSimpleConfig $ \conf ->
             HQ.run conn conf hqServer
@@ -113,9 +123,9 @@ largeSize :: Int
 largeSize = 20000
 
 -- | "/" and "/iface" answer hello, "/fail" fails after part of its response,
--- "/cancel" cancels it, "/large" answers 'largeSize' octets, "/slow" answers
--- its path after a second, "/stall" never answers, and anything else
--- answers with its path.
+-- "/cancel" cancels it, "/large" answers 'largeSize' octets, "/slow" and
+-- "/slower" answer their paths after one second and three, "/stall" never
+-- answers, and anything else answers with its path.
 hqServer :: HQ.Server
 hqServer req _aux sendResponse = case HQ.requestPath req of
     Just "/" -> sendResponse (HQ.responseBuilder ok200 [] "hello") []
@@ -123,6 +133,9 @@ hqServer req _aux sendResponse = case HQ.requestPath req of
     Just "/slow" -> do
         threadDelay 1000000
         sendResponse (HQ.responseBuilder ok200 [] "/slow") []
+    Just "/slower" -> do
+        threadDelay 3000000
+        sendResponse (HQ.responseBuilder ok200 [] "/slower") []
     Just "/stall" ->
         threadDelay 10000000 `E.onException` putMVar stallStopped ()
     -- 'OutBodyStreamingIface' used to be refused with 'error'.
@@ -172,7 +185,7 @@ stallStopped = unsafePerformIO newEmptyMVar
 request
     :: BS.ByteString
     -> IO (Maybe (BS.ByteString, Maybe QUIC.ApplicationProtocolError))
-request bs = timeout 3000000 $ QUICC.run testClientConfig $ \conn -> do
+request bs = timeout 6000000 $ QUICC.run testClientConfig $ \conn -> do
     strm <- QUIC.stream conn
     QUIC.sendStream strm bs
     QUIC.shutdownStream strm

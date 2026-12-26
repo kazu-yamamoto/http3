@@ -101,8 +101,11 @@ sendRequest conn (Request outobj) processResponse = translating Nothing $ do
         (Just "GET", Just p) -> return p
         _ -> E.throwIO $ UnsupportedRequest "only GET with a path can be sent"
     sent <- newIORef False
+    -- Kept alive while the server answers, as over HTTP/3.
     E.bracket open (close sent) $ \strm ->
-        translating (Just $ QUIC.streamId strm) $ sendRequest' sent strm path
+        QUIC.keepAlive conn $
+            translating (Just $ QUIC.streamId strm) $
+                sendRequest' sent strm path
   where
     hdr = outObjHeaders outobj
     -- Given up on as over HTTP/3, and its errors told as 'HTTPError' too.

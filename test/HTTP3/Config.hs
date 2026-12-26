@@ -7,6 +7,7 @@ module HTTP3.Config (
     waitForSettings,
     peerReset,
     ourReset,
+    idlingFor,
 ) where
 
 import Control.Concurrent (threadDelay)
@@ -98,3 +99,7 @@ peerReset _ = Nothing
 ourReset :: HE.HTTPError -> Maybe ApplicationProtocolError
 ourReset (HE.StreamErrorIsSent c _ _) = Just $ ApplicationProtocolError $ fromIntegral $ HE.errorValue c
 ourReset _ = Nothing
+
+-- | With this idle timeout, in milliseconds.
+idlingFor :: Milliseconds -> ServerConfig -> ServerConfig
+idlingFor ms sc = sc{scParameters = (scParameters sc){maxIdleTimeout = ms}}

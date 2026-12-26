@@ -34,7 +34,6 @@ import Network.HPACK
 import Network.HTTP.Types
 import Network.HTTP3.Internal (H3Frame (..), H3FrameType (..))
 import Network.HTTP3.Server
-import Network.QUIC.Internal qualified as QI
 import Network.QUIC.Server qualified as QUIC
 import Network.Socket ()
 import System.IO.Unsafe (unsafePerformIO)
@@ -75,12 +74,7 @@ setupWith modify svr siz = do
 -- | 'setup', with an idle timeout of half a second.
 setupShortIdle :: Server -> IO ThreadId
 setupShortIdle svr = do
-    sc0 <- makeTestServerConfig
-    let sc =
-            sc0
-                { QI.scParameters =
-                    (QI.scParameters sc0){QI.maxIdleTimeout = QI.Milliseconds 500}
-                }
+    sc <- idlingFor 500 <$> makeTestServerConfig
     tid <- forkIO $ QUIC.run sc loop
     threadDelay 500000 -- give enough time to the server
     return tid
