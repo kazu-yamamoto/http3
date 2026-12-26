@@ -95,7 +95,7 @@ library
         utf8-string >=1.0 && <1.1
 
     if os(windows)
-        build-depends: network >=4.0
+        build-depends: network >=4.0.1
 
 executable h3-server
     main-is:            h3-server.hs
