@@ -137,6 +137,7 @@ main = reportingErrors h3Errors $ do
                 `E.catch` \e -> return $ Left $ show (e :: E.IOException)
     cred@(!_cc, !_priv) <-
         loadCred >>= either (exitError . ("cannot load credentials: " ++)) return
+    keylog <- getLogger optKeyLogFile
     let sc0 = defaultServerConfig
         sc =
             sc0
@@ -146,7 +147,7 @@ main = reportingErrors h3Errors $ do
                 , scSessionManager = smgr
                 , scUse0RTT = True
                 , scDebugLog = optDebugLogDir
-                , scKeyLog = getLogger optKeyLogFile
+                , scKeyLog = keylog
                 , scGroups = getGroups (scGroups sc0) optGroups
                 , scQLog = optQLogDir
                 , scCredentials = Credentials [cred]
