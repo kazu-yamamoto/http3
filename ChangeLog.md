@@ -1,5 +1,10 @@
 # Revision history for http3
 
+## 0.2.1
+
+* Need network 4.0 on Windows
+  [#126](https://github.com/kazu-yamamoto/http3/pull/126)
+
 ## 0.2.0
 
 A major release: it requires quic 0.4 and http-semantics 0.5, and the
