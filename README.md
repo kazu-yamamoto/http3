@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/http3.svg" alt="http3 logo" height="160">
+</p>
+
 ![GitHub Actions status](https://github.com/kazu-yamamoto/http3/workflows/Haskell%20CI/badge.svg)
 
 ## HTTP/3 and QPACK implementation in Haskell
